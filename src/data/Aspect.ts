@@ -19,13 +19,3 @@ export const AspectRank: Record<Aspect, number> = {
   Heroism: 5,
   Villainy: 6,
 } as const;
-
-// IDs from /api/card-database/filters
-export const AspectCodes: Record<Aspect, string> = {
-  Aggression: '6a674a21d90b41f5a138ad2b',
-  Command: '6a674a21d90b41f5a138ad21',
-  Cunning: '6a674a21d90b41f5a138ad35',
-  Heroism: '6a674a22d90b41f5a138ad3f',
-  Vigilance: '6a674a21d90b41f5a138ad17',
-  Villainy: '6a674a22d90b41f5a138ad49',
-} as const;

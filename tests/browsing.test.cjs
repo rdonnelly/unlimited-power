@@ -16,8 +16,10 @@ const {
   rarityFilterOptions,
   typeFilterOptions,
 } = require('@data/CardFilters');
-const { AspectCodes } = require('@data/Aspect');
-const { TypeCodes } = require('@data/Type');
+const { Aspects } = require('@data/Aspect');
+const { ExpansionNames } = require('@data/Expansion');
+const { Rarities } = require('@data/Rarity');
+const { parseFilterIds } = require('@data/filterIds');
 const { useFilterStore } = require('@data/stores/useFilterStore');
 const resetAllFilters = () => useFilterStore.getState().reset();
 const { createSearchController } = require('@data/searchController');
@@ -77,15 +79,27 @@ const body = (groups = {}) => ({
   other: group(1, 0),
   ...groups,
 });
+// A /card-database/filters response, as returned by the API.
+const option = (label) => ({ id: `id:${label}`, label, value: label });
+const filtersBody = () => ({
+  aspects: Aspects.map(option),
+  sets: expansionFilterOptions.map((code) => option(ExpansionNames[code])),
+  rarity: Rarities.map(option),
+  cardTypes: typeFilterOptions.map(option),
+  printingType: [
+    { labelKey: 'default', value: 'default' },
+    { id: 'id:standard', label: 'Original', value: 'standard' },
+    { id: 'id:reprint', label: 'Reprint', value: 'reprint' },
+    { id: 'id:variant', label: 'Variant', value: 'variant' },
+  ],
+});
+const ids = parseFilterIds(filtersBody());
+const getIds = async () => ids;
 const requestedGroup = (url) => {
   const request = qs.parse(new URL(url).search.slice(1));
   const [type] = request.filters.cardTypes;
   const name =
-    type === TypeCodes.Leader
-      ? 'leaders'
-      : type === TypeCodes.Base
-        ? 'bases'
-        : 'other';
+    type === 'id:Leader' ? 'leaders' : type === 'id:Base' ? 'bases' : 'other';
   return { request, name, page: Number(request.page) };
 };
 
@@ -125,21 +139,60 @@ test('card queries scope each group and leave Neutral to the client', () => {
       types: ['Leader', 'Unit'],
     },
     'other',
+    ids,
   );
   assert.equal(neutral.filters.search, 'Luke');
   assert.equal(neutral.filters.aspects, undefined);
-  assert.deepEqual(neutral.filters.cardTypes, [TypeCodes.Unit]);
+  assert.deepEqual(neutral.filters.cardTypes, ['id:Unit']);
   assert.equal(neutral.filters.sets, undefined);
   assert.equal(neutral.filters.rarity, undefined);
 
   const aggression = buildCardQuery(
     { ...all(), aspects: ['Aggression'], expansions: ['SOR'] },
     'leaders',
+    ids,
   );
-  assert.deepEqual(aggression.filters.aspects, [AspectCodes.Aggression]);
-  assert.deepEqual(aggression.filters.cardTypes, [TypeCodes.Leader]);
-  assert.equal(aggression.filters.sets.length, 1);
+  assert.deepEqual(aggression.filters.aspects, ['id:Aggression']);
+  assert.deepEqual(aggression.filters.cardTypes, ['id:Leader']);
+  assert.deepEqual(aggression.filters.sets, ['id:Spark of Rebellion']);
+  assert.deepEqual(aggression.filters.printingType, [
+    'id:standard',
+    'id:reprint',
+  ]);
   assert.deepEqual(aggression.filterMethods, { aspects: 'or' });
+});
+
+test('filter IDs resolve by label; unresolved options never widen results', (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const body = filtersBody();
+  body.aspects = body.aspects.filter((o) => o.label !== 'Cunning');
+  body.sets = body.sets.filter((o) => o.label !== 'Spark of Rebellion');
+  body.cardTypes = body.cardTypes.filter((o) => o.label !== 'Leader');
+  const partial = parseFilterIds(body);
+  assert.equal(partial.aspects.Cunning, undefined);
+  assert.equal(partial.aspects.Command, 'id:Command');
+  assert.equal(partial.expansions.SOR, undefined);
+  assert.equal(partial.expansions.SHD, 'id:Shadows of the Galaxy');
+  assert.equal(console.warn.mock.callCount(), 3);
+
+  // An unresolved aspect is matched on the client instead of by the server.
+  const aspects = buildCardQuery(
+    { ...all(), aspects: ['Cunning', 'Command'] },
+    'other',
+    partial,
+  );
+  assert.equal(aspects.filters.aspects, undefined);
+  // Unresolved sets and types are left out; with none left, nothing matches.
+  assert.deepEqual(
+    buildCardQuery({ ...all(), expansions: ['SOR', 'SHD'] }, 'other', partial)
+      .filters.sets,
+    ['id:Shadows of the Galaxy'],
+  );
+  assert.equal(
+    buildCardQuery({ ...all(), expansions: ['SOR'] }, 'other', partial),
+    null,
+  );
+  assert.equal(buildCardQuery(all(), 'leaders', partial), null);
 });
 
 test('None does not fetch; groups and empty client-filtered pages advance to matches or exhaustion', async (t) => {
@@ -161,13 +214,15 @@ test('None does not fetch; groups and empty client-filtered pages advance to mat
     };
   });
   assert.deepEqual(
-    await fetchCards({ ...all(), expansions: [] }, INITIAL_PAGE_PARAM),
+    await fetchCards({ ...all(), expansions: [] }, INITIAL_PAGE_PARAM, () =>
+      assert.fail('None should not load filter IDs'),
+    ),
     { cards: [] },
   );
   assert.equal(calls.length, 0);
 
   const filters = { ...all(), aspects: ['Aggression'] };
-  const first = await fetchCards(filters, INITIAL_PAGE_PARAM, signal);
+  const first = await fetchCards(filters, INITIAL_PAGE_PARAM, getIds, signal);
   assert.deepEqual(
     first.cards.map((item) => item.id),
     [id(2)],
@@ -176,7 +231,7 @@ test('None does not fetch; groups and empty client-filtered pages advance to mat
   assert.deepEqual(first.next, { group: 'bases', page: 1 });
 
   // The empty bases group is skipped over; the last group ends the list.
-  const last = await fetchCards(filters, first.next, signal);
+  const last = await fetchCards(filters, first.next, getIds, signal);
   assert.deepEqual(
     last.cards.map((item) => item.id),
     [id(3)],
@@ -187,6 +242,7 @@ test('None does not fetch; groups and empty client-filtered pages advance to mat
   const empty = await fetchCards(
     { ...all(), aspects: ['Neutral'], types: ['Unit'] },
     INITIAL_PAGE_PARAM,
+    getIds,
     signal,
   );
   assert.deepEqual(empty, { cards: [], next: undefined });
@@ -201,14 +257,14 @@ test('fetching forwards cancellation and rejects bad pagination and HTTP failure
     return { ok: true, json: async () => body({ leaders: group(1, 10) }) };
   });
   await assert.rejects(
-    fetchCards(all(), INITIAL_PAGE_PARAM, controller.signal),
+    fetchCards(all(), INITIAL_PAGE_PARAM, getIds, controller.signal),
     {
       name: 'AbortError',
     },
   );
   assert.equal(mock.mock.callCount(), 1);
   await assert.rejects(
-    fetchCards(all(), INITIAL_PAGE_PARAM, controller.signal),
+    fetchCards(all(), INITIAL_PAGE_PARAM, getIds, controller.signal),
     {
       name: 'AbortError',
     },
@@ -219,7 +275,7 @@ test('fetching forwards cancellation and rejects bad pagination and HTTP failure
     json: async () => body({ leaders: group(1, 2.5) }),
   }));
   await assert.rejects(
-    fetchCards(all(), INITIAL_PAGE_PARAM),
+    fetchCards(all(), INITIAL_PAGE_PARAM, getIds),
     /Invalid card pagination/,
   );
   mock.mock.mockImplementation(async () => ({
@@ -227,12 +283,12 @@ test('fetching forwards cancellation and rejects bad pagination and HTTP failure
     json: async () => body({ leaders: group(1, 3) }),
   }));
   await assert.rejects(
-    fetchCards(all(), { group: 'leaders', page: 2 }),
+    fetchCards(all(), { group: 'leaders', page: 2 }, getIds),
     /Invalid card pagination/,
   );
   mock.mock.mockImplementation(async () => ({ ok: false, status: 404 }));
   await assert.rejects(
-    fetchCards(all(), INITIAL_PAGE_PARAM),
+    fetchCards(all(), INITIAL_PAGE_PARAM, getIds),
     (error) => error instanceof HttpError && error.status === 404,
   );
 });

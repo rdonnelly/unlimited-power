@@ -1,19 +1,20 @@
-import { AspectCodes, Aspects } from '@data/Aspect';
+import { Aspects } from '@data/Aspect';
 import type { Card } from '@data/Card';
-import { ExpansionCodes, ExpansionNames } from '@data/Expansion';
-import { RarityCodes } from '@data/Rarity';
-import { TypeCodes } from '@data/Type';
+import { ExpansionEnum, ExpansionNames } from '@data/Expansion';
+import type { FilterIds } from '@data/filterIds';
+import { Rarities } from '@data/Rarity';
+import type { Type } from '@data/Type';
 
 export const aspectFilterOptions = [...Aspects, 'Neutral'] as const;
-export const expansionFilterOptions = Object.keys(
-  ExpansionCodes,
-) as (keyof typeof ExpansionCodes)[];
-export const rarityFilterOptions = Object.keys(
-  RarityCodes,
-) as (keyof typeof RarityCodes)[];
-export const typeFilterOptions = Object.keys(
-  TypeCodes,
-) as (keyof typeof TypeCodes)[];
+export const expansionFilterOptions = ExpansionEnum.options;
+export const rarityFilterOptions = Rarities;
+export const typeFilterOptions = [
+  'Base',
+  'Event',
+  'Leader',
+  'Unit',
+  'Upgrade',
+] as const satisfies readonly Type[];
 
 export type CardFilters = {
   search: string;
@@ -117,38 +118,51 @@ const GROUP_TYPES: Record<CardGroup, readonly CardFilters['types'][number][]> =
     other: ['Event', 'Unit', 'Upgrade'],
   };
 
-export function groupTypeIds(filters: CardFilters, group: CardGroup) {
-  return GROUP_TYPES[group]
-    .filter((type) => filters.types.includes(type))
-    .map((type) => TypeCodes[type]);
+export function groupTypes(filters: CardFilters, group: CardGroup) {
+  return GROUP_TYPES[group].filter((type) => filters.types.includes(type));
 }
 
-// Original and reprint printings, but not variants (IDs from /filters).
-const BASE_PRINTING_TYPES = [
-  '6abba2785c798b153098e0d9',
-  '6abba2795c798b153098e0db',
-];
+function resolve<K extends string>(
+  values: readonly K[],
+  ids: Partial<Record<K, string>>,
+) {
+  return values.flatMap((value) => (ids[value] ? [ids[value]] : []));
+}
 
-// Query parameters for one group of cards. Aspects are narrowed again on the
-// client by `matchesAspects`, because the server cannot match Neutral.
-export function buildCardQuery(filters: CardFilters, group: CardGroup) {
+// Query parameters for one group of cards, or null when the selection cannot
+// match anything (every selected option lacks a server ID). Aspects are
+// narrowed again on the client by `matchesAspects`, because the server cannot
+// match Neutral.
+export function buildCardQuery(
+  filters: CardFilters,
+  group: CardGroup,
+  ids: FilterIds,
+) {
+  const cardTypes = resolve(groupTypes(filters, group), ids.types);
+  if (!cardTypes.length) return null;
   const query: Record<string, string | string[]> = {
-    printingType: BASE_PRINTING_TYPES,
-    cardTypes: groupTypeIds(filters, group),
+    printingType: ids.printingTypes,
+    cardTypes,
   };
 
   if (filters.search) query.search = filters.search;
 
-  if (!filters.aspects.includes('Neutral')) {
-    query.aspects = filters.aspects.flatMap((aspect) =>
-      aspect === 'Neutral' ? [] : [AspectCodes[aspect]],
-    );
+  const aspects = filters.aspects.filter((aspect) => aspect !== 'Neutral');
+  const aspectIds = resolve(aspects, ids.aspects);
+  // Leave aspects to the client if any are unresolved, rather than drop cards.
+  if (
+    !filters.aspects.includes('Neutral') &&
+    aspectIds.length === aspects.length
+  ) {
+    query.aspects = aspectIds;
   }
   if (filters.expansions.length < expansionFilterOptions.length) {
-    query.sets = filters.expansions.map((value) => ExpansionCodes[value]);
+    query.sets = resolve(filters.expansions, ids.expansions);
+    if (!query.sets.length) return null;
   }
   if (filters.rarities.length < rarityFilterOptions.length) {
-    query.rarity = filters.rarities.map((value) => RarityCodes[value]);
+    query.rarity = resolve(filters.rarities, ids.rarities);
+    if (!query.rarity.length) return null;
   }
 
   return { filters: query, filterMethods: { aspects: 'or' } };

@@ -6,10 +6,11 @@ import {
   CARD_GROUPS,
   type CardFilters,
   type CardGroup,
-  groupTypeIds,
+  groupTypes,
   hasNoSelections,
   matchesAspects,
 } from '@data/CardFilters';
+import type { FilterIds } from '@data/filterIds';
 import { HttpError } from '@data/queryHelpers';
 
 export const PAGE_SIZE = 50;
@@ -32,7 +33,7 @@ function firstPageAfter(
   group: CardGroup,
 ): CardsPageParam | undefined {
   const next = CARD_GROUPS.slice(CARD_GROUPS.indexOf(group) + 1).find(
-    (candidate) => groupTypeIds(filters, candidate).length > 0,
+    (candidate) => groupTypes(filters, candidate).length > 0,
   );
   return next && { group: next, page: 1 };
 }
@@ -40,15 +41,18 @@ function firstPageAfter(
 export async function fetchCards(
   filters: CardFilters,
   pageParam: CardsPageParam,
+  getIds: () => Promise<FilterIds>,
   signal?: AbortSignal,
 ): Promise<CardsPage> {
   if (hasNoSelections(filters)) return { cards: [] };
+  const ids = await getIds();
 
   let param: CardsPageParam | undefined = pageParam;
   while (param) {
     signal?.throwIfAborted();
     const { group, page } = param;
-    if (!groupTypeIds(filters, group).length) {
+    const cardQuery = buildCardQuery(filters, group, ids);
+    if (!cardQuery) {
       param = firstPageAfter(filters, group);
       continue;
     }
@@ -58,7 +62,7 @@ export async function fetchCards(
       sort: 'set._order',
       page,
       limit: PAGE_SIZE,
-      ...buildCardQuery(filters, group),
+      ...cardQuery,
     });
     const response = await fetch(
       `${API_BASE_URL}/card-database/cards?${query}`,
