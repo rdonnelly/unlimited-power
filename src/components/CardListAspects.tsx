@@ -3,10 +3,10 @@ import { StyleSheet, View } from 'react-native';
 import { getSortedAspects } from 'src/utils/CardUtils';
 
 import { ASPECT_IMAGES } from '@components/CardIconAspect';
-import type { CardAttributes } from '@data/Card';
+import type { Card } from '@data/Card';
 
 export type CardListAspectsProps = {
-  card: CardAttributes;
+  card: Card;
 };
 
 export function CardListAspects({ card }: CardListAspectsProps) {

@@ -86,7 +86,7 @@ export function CardListScreen({ navigation, route }: CardListScreenProps) {
   );
 
   const navigateToCardDetails = useCallback(
-    (id: number, index: number, title: string, caption?: string) => {
+    (id: string, index: number, title: string, caption?: string) => {
       navigate(() =>
         navigation.push('StackCardDetailScreen', {
           id,

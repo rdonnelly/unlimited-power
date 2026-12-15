@@ -6,7 +6,7 @@ export type StackParamList = {
   // Filters to apply on arrival (deep links, App Intents); cleared once applied
   StackCardListScreen: { filters?: Partial<CardFilters> } | undefined;
   StackCardDetailScreen: {
-    id: number;
+    id: string;
     // Missing for deep links; filled in once the card loads
     title?: string;
     caption?: string;

@@ -1,18 +1,17 @@
-import type { CardPrintingsResponse } from '@data/CardResponse';
+import type { Card } from '@data/Card';
 import { type Variant, VariantRank } from '@data/Variant';
 
-export function getCardVariants(data?: CardPrintingsResponse['data']) {
-  const variants: Record<string, number> = {};
-  if (data?.original) variants.Standard = data.original.id;
-  [...(data?.printings ?? [])]
-    .sort(
-      (a, b) =>
-        (VariantRank[a.variantTypes?.[0]?.name as Variant] ?? 9999) -
-        (VariantRank[b.variantTypes?.[0]?.name as Variant] ?? 9999),
-    )
-    .forEach((printing) => {
-      const name = printing.variantTypes?.[0]?.name;
-      if (name && !name.includes('Foil')) variants[name] = printing.id;
+const rank = (name: string) =>
+  name === 'Standard' ? 0 : (VariantRank[name as Variant] ?? 9999);
+
+// Variant name -> printing ID, for the printings in the card's own set.
+export function getCardVariants(card?: Card) {
+  const variants: Record<string, string> = {};
+  if (!card) return variants;
+  [...card.variants, { id: card.id, name: card.variantName }]
+    .sort((a, b) => rank(a.name) - rank(b.name))
+    .forEach(({ id, name }) => {
+      if (!name.includes('Foil') && !variants[name]) variants[name] = id;
     });
   return variants;
 }

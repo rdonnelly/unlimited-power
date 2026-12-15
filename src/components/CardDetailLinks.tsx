@@ -3,22 +3,18 @@ import { StyleSheet, View } from 'react-native';
 import { openURL } from 'src/utils/OpenURL';
 
 import { LinkButton } from '@components/LinkButton';
-import type { CardAttributes } from '@data/Card';
+import type { Card } from '@data/Card';
 
 type CardDetailLinksProps = {
-  cardAttributes: CardAttributes;
+  card: Card;
 };
 
-function CardDetailLinks({ cardAttributes }: CardDetailLinksProps) {
+function CardDetailLinks({ card }: CardDetailLinksProps) {
   return (
     <View style={styles.container}>
       <LinkButton
         size="small"
-        onPress={() =>
-          openURL(
-            `https://starwarsunlimited.com/cards?cid=${cardAttributes.cardUid}`,
-          )
-        }
+        onPress={() => openURL(`https://starwarsunlimited.com${card.url}`)}
       >
         Open on Official Card Database
       </LinkButton>
@@ -26,7 +22,7 @@ function CardDetailLinks({ cardAttributes }: CardDetailLinksProps) {
         size="small"
         onPress={() =>
           openURL(
-            `https://swudb.com/card/${cardAttributes.expansion.data?.attributes.code}/${String(cardAttributes.cardNumber).padStart(3, '0')}/`,
+            `https://swudb.com/card/${card.setCode}/${String(card.cardNumber).padStart(3, '0')}/`,
           )
         }
       >
@@ -36,7 +32,7 @@ function CardDetailLinks({ cardAttributes }: CardDetailLinksProps) {
         size="small"
         onPress={() =>
           openURL(
-            `https://swuforge.com/cards/${cardAttributes.expansion.data?.attributes.code}/${String(cardAttributes.cardNumber)}/`,
+            `https://swuforge.com/cards/${card.setCode}/${String(card.cardNumber)}/`,
           )
         }
       >

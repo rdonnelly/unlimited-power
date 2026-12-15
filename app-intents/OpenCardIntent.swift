@@ -9,7 +9,7 @@ struct OpenCardIntent: AppIntent {
   static let openAppWhenRun: Bool = true
 
   @Parameter(title: "Card ID")
-  var id: Int
+  var id: String
 
   @Parameter(title: "Card")
   var cardTitle: String
@@ -25,7 +25,7 @@ struct OpenCardIntent: AppIntent {
     await AppIntentDispatcher.shared.dispatch(
       name: "openCard",
       params: [
-        "id": .int(id),
+        "id": .string(id),
         "title": .string(cardTitle),
       ]
     )

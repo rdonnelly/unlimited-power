@@ -15,11 +15,11 @@ import Animated, {
 
 import { Button } from '@components/Button';
 import { shareCardImage } from '@data/shareCardImage';
-import type { Art } from '@data/CardArt';
+import type { CardImage } from '@data/Card';
 import { useTheme } from '@hooks/useTheme';
 
 export type CardDetailImageProps = {
-  art?: Art;
+  image: CardImage;
   height: number;
   width: number;
   accessibilityLabel?: string;
@@ -29,12 +29,12 @@ export type CardDetailImageProps = {
 const blurhash = 'TBC74;of00~VaeIp00WB-:00kC_3';
 
 export function CardDetailImage({
-  art,
+  image,
   height,
   width,
   accessibilityLabel = 'Card image',
 }: CardDetailImageProps) {
-  const imageUrl = art?.data?.attributes.url;
+  const imageUrl = image.url;
 
   const { themeStyles } = useTheme();
   const imageRef = useRef<Image>(null);

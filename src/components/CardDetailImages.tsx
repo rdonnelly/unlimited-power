@@ -10,27 +10,22 @@ import { useCardImages } from '@hooks/useCardImages';
 import { useTheme } from '@hooks/useTheme';
 
 export type CardDetailImagesProps = {
-  cardId: number;
-  variantName: string;
+  cardId: string;
 };
 
-export function CardDetailImages({
-  cardId,
-  variantName,
-}: CardDetailImagesProps) {
+export function CardDetailImages({ cardId }: CardDetailImagesProps) {
   const { theme, themeStyles } = useTheme();
 
-  const { data: standardVariantCard } = useCardDetails(cardId);
-
   const {
-    variants,
-    variantKey,
-    handleVariantSelection,
-    isFetchingPrintings,
-    printingsPaused,
-    printingsError,
-    refetchPrintings,
-  } = useCardVariants(cardId, variantName);
+    data: standardVariantCard,
+    isFetching: isFetchingPrintings,
+    isPaused: printingsPaused,
+    isError: printingsError,
+    refetch: refetchPrintings,
+  } = useCardDetails(cardId);
+
+  const { variants, variantKey, handleVariantSelection } =
+    useCardVariants(standardVariantCard);
 
   const {
     data: selectedVariantCard,
@@ -38,7 +33,7 @@ export function CardDetailImages({
     isPaused: variantPaused,
     isFetching: variantFetching,
     refetch: refetchVariant,
-  } = useCardDetails(variants[variantKey] || cardId);
+  } = useCardDetails(variants[variantKey] ?? cardId);
 
   const variantSelections = useMemo(() => {
     return [variantKey];
@@ -53,10 +48,7 @@ export function CardDetailImages({
     return options;
   }, [variants]);
 
-  const cardImages = useCardImages(
-    selectedVariantCard?.attributes,
-    standardVariantCard?.attributes,
-  );
+  const cardImages = useCardImages(selectedVariantCard, standardVariantCard);
 
   return (
     <View style={styles.container}>
@@ -102,8 +94,8 @@ export function CardDetailImages({
           {cardImages.map((cardImageProps, i) => (
             <CardDetailImage
               {...cardImageProps}
-              key={`${cardId}-${cardImageProps.art?.data?.attributes.url}-${i}`}
-              accessibilityLabel={`${standardVariantCard?.attributes.title ?? 'Card'}, image ${i + 1}`}
+              key={`${cardId}-${cardImageProps.image.url}-${i}`}
+              accessibilityLabel={`${standardVariantCard?.title ?? 'Card'}, image ${i + 1}`}
             />
           ))}
         </View>

@@ -1,44 +1,30 @@
 import { useCallback, useMemo, useState } from 'react';
 
-import { useCardPrintings } from '@data/hooks/useCardPrintings';
 import { getCardVariants } from '@data/cardVariants';
+import type { Card } from '@data/Card';
 
-export function useCardVariants(cardId: number, variantName: string) {
-  const {
-    data: printingsData,
-    isFetching: isFetchingPrintings,
-    isPaused: printingsPaused,
-    isError: printingsError,
-    refetch: refetchPrintings,
-  } = useCardPrintings(cardId);
-
+export function useCardVariants(card: Card | undefined) {
   const [selection, setSelection] = useState<{
-    cardId: number;
+    cardId: string;
     key: string;
   } | null>(null);
-  const variants = useMemo(
-    () => getCardVariants(printingsData),
-    [printingsData],
-  );
+  const variants = useMemo(() => getCardVariants(card), [card]);
   const requestedKey =
-    selection?.cardId === cardId ? selection.key : variantName;
-  const variantKey = variants[requestedKey] ? requestedKey : 'Standard';
+    selection && selection.cardId === card?.id ? selection.key : undefined;
+  const variantKey =
+    (requestedKey && variants[requestedKey] ? requestedKey : undefined) ??
+    (card && variants[card.variantName] ? card.variantName : undefined) ??
+    Object.keys(variants)[0] ??
+    'Standard';
 
+  const cardId = card?.id;
   const handleVariantSelection = useCallback(
     (values: string[]) => {
       const key = values.at(0);
-      if (key) setSelection({ cardId, key });
+      if (key && cardId) setSelection({ cardId, key });
     },
     [cardId],
   );
 
-  return {
-    variants,
-    variantKey,
-    handleVariantSelection,
-    isFetchingPrintings,
-    printingsPaused,
-    printingsError,
-    refetchPrintings,
-  };
+  return { variants, variantKey, handleVariantSelection };
 }

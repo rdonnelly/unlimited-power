@@ -101,56 +101,55 @@ export function hasNoSelections(filters: CardFilters) {
 }
 
 export function matchesAspects(card: Card, aspects: CardFilters['aspects']) {
-  const cardAspects = card.attributes.aspects.data;
-  return cardAspects.length === 0
+  return card.aspects.length === 0
     ? aspects.includes('Neutral')
-    : cardAspects.every((aspect) => aspects.includes(aspect.attributes.name));
+    : card.aspects.every((aspect) => aspects.includes(aspect));
 }
 
-export function buildCardFilters(filters: CardFilters) {
-  const conditions: object[] = [{ variantOf: { id: { $null: true } } }];
+// The API returns each page as three separately paginated groups.
+export const CARD_GROUPS = ['leaders', 'bases', 'other'] as const;
+export type CardGroup = (typeof CARD_GROUPS)[number];
 
-  if (filters.search) {
-    conditions.push({
-      $or: [
-        { title: { $containsi: filters.search } },
-        { traits: { name: { $containsi: filters.search } } },
-        { keywords: { name: { $containsi: filters.search } } },
-      ],
-    });
-  }
+const GROUP_TYPES: Record<CardGroup, readonly CardFilters['types'][number][]> =
+  {
+    leaders: ['Leader'],
+    bases: ['Base'],
+    other: ['Event', 'Unit', 'Upgrade'],
+  };
 
-  if (filters.aspects.length < aspectFilterOptions.length) {
-    const included = filters.aspects.flatMap((aspect) =>
+export function groupTypeIds(filters: CardFilters, group: CardGroup) {
+  return GROUP_TYPES[group]
+    .filter((type) => filters.types.includes(type))
+    .map((type) => TypeCodes[type]);
+}
+
+// Original and reprint printings, but not variants (IDs from /filters).
+const BASE_PRINTING_TYPES = [
+  '6abba2785c798b153098e0d9',
+  '6abba2795c798b153098e0db',
+];
+
+// Query parameters for one group of cards. Aspects are narrowed again on the
+// client by `matchesAspects`, because the server cannot match Neutral.
+export function buildCardQuery(filters: CardFilters, group: CardGroup) {
+  const query: Record<string, string | string[]> = {
+    printingType: BASE_PRINTING_TYPES,
+    cardTypes: groupTypeIds(filters, group),
+  };
+
+  if (filters.search) query.search = filters.search;
+
+  if (!filters.aspects.includes('Neutral')) {
+    query.aspects = filters.aspects.flatMap((aspect) =>
       aspect === 'Neutral' ? [] : [AspectCodes[aspect]],
     );
-    const choices: object[] = [];
-    if (included.length) choices.push({ aspects: { id: { $in: included } } });
-    if (filters.aspects.includes('Neutral')) {
-      choices.push({ aspects: { id: { $null: true } } });
-    }
-    conditions.push({ $or: choices });
   }
-
   if (filters.expansions.length < expansionFilterOptions.length) {
-    conditions.push({
-      expansion: {
-        id: { $in: filters.expansions.map((value) => ExpansionCodes[value]) },
-      },
-    });
+    query.sets = filters.expansions.map((value) => ExpansionCodes[value]);
   }
   if (filters.rarities.length < rarityFilterOptions.length) {
-    conditions.push({
-      rarity: {
-        id: { $in: filters.rarities.map((value) => RarityCodes[value]) },
-      },
-    });
-  }
-  if (filters.types.length < typeFilterOptions.length) {
-    conditions.push({
-      type: { id: { $in: filters.types.map((value) => TypeCodes[value]) } },
-    });
+    query.rarity = filters.rarities.map((value) => RarityCodes[value]);
   }
 
-  return { $and: conditions };
+  return { filters: query, filterMethods: { aspects: 'or' } };
 }

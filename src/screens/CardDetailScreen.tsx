@@ -17,6 +17,7 @@ import { CardDetail } from '@components/CardDetail';
 import type { Card } from '@data/Card';
 import { useCardDetails } from '@data/hooks/useCardDetails';
 import { useCards } from '@data/hooks/useCards';
+import { flattenCards } from '@data/getCachedCard';
 import type { CardDetailScreenProps } from '@navigation/types';
 
 export function CardDetailScreen({ navigation, route }: CardDetailScreenProps) {
@@ -26,9 +27,7 @@ export function CardDetailScreen({ navigation, route }: CardDetailScreenProps) {
   const { data, hasNextPage, fetchNextPage, isFetching, isPaused, isError } =
     useCards(!route.params.standalone);
 
-  const cards = useMemo(() => {
-    return data?.pages.flatMap((page) => page.data) ?? [];
-  }, [data]);
+  const cards = useMemo(() => flattenCards(data), [data]);
 
   const loadNextPage = () => {
     if (
@@ -64,16 +63,18 @@ export function CardDetailScreen({ navigation, route }: CardDetailScreenProps) {
 
   // Deep links only carry the card ID; fill in the header once it loads.
   // Shares the query that CardDetail already runs for this card.
-  const linkedCard = useCardDetails(route.params.title ? 0 : route.params.id);
-  const linkedAttributes = linkedCard.data?.attributes;
+  const linkedCard = useCardDetails(
+    route.params.title ? undefined : route.params.id,
+  );
+  const linkedData = linkedCard.data;
   useEffect(() => {
-    if (!route.params.title && linkedAttributes) {
+    if (!route.params.title && linkedData) {
       navigation.setParams({
-        title: linkedAttributes.title,
-        caption: linkedAttributes.subtitle ?? undefined,
+        title: linkedData.title,
+        caption: linkedData.subtitle ?? undefined,
       });
     }
-  }, [linkedAttributes, navigation, route.params.title]);
+  }, [linkedData, navigation, route.params.title]);
 
   // Lets iOS suggest opening recently viewed cards (see app-intents/)
   useEffect(() => {
@@ -86,7 +87,7 @@ export function CardDetailScreen({ navigation, route }: CardDetailScreenProps) {
   }, [route.params.id, route.params.title]);
 
   const renderCell = useCallback(
-    (id: number) => (
+    (id: string) => (
       <View style={[styles.cell, { width: windowWidth }]}>
         <ScrollView
           style={styles.scrollContainer}
@@ -126,9 +127,8 @@ export function CardDetailScreen({ navigation, route }: CardDetailScreenProps) {
         navigation.setParams({
           id: cards[viewableItems[0]?.index]?.id,
           index: viewableItems[0]?.index,
-          title: cards[viewableItems[0]?.index]?.attributes.title,
-          caption:
-            cards[viewableItems[0]?.index]?.attributes.subtitle ?? undefined,
+          title: cards[viewableItems[0]?.index]?.title,
+          caption: cards[viewableItems[0]?.index]?.subtitle ?? undefined,
         });
       }
     },

@@ -1,13 +1,18 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { type CardResponse } from '@data/CardResponse';
+import {
+  API_BASE_URL,
+  type Card,
+  CardIdSchema,
+  type RawPrinting,
+  toCard,
+} from '@data/Card';
 import { getCachedCard } from '@data/getCachedCard';
-
 import { HttpError } from '@data/queryHelpers';
 
-const fetchCardDetails = async (id: number, signal?: AbortSignal) => {
+const fetchCardDetails = async (id: string, signal?: AbortSignal) => {
   const response = await fetch(
-    `https://admin.starwarsunlimited.com/api/card/details/${id}`,
+    `${API_BASE_URL}/card-database/card-printing/${id}?locale=en`,
     { signal },
   );
 
@@ -15,18 +20,16 @@ const fetchCardDetails = async (id: number, signal?: AbortSignal) => {
     throw new HttpError(response.status);
   }
 
-  const body = (await response.json()) as CardResponse;
-
-  return body.data;
+  return toCard((await response.json()) as RawPrinting);
 };
 
-export function useCardDetails(cardId: number) {
+export function useCardDetails(cardId?: string) {
   const queryClient = useQueryClient();
-  const cachedCard = getCachedCard(queryClient, cardId);
-  const query = useQuery<CardResponse['data']>({
+  const cachedCard = cardId ? getCachedCard(queryClient, cardId) : undefined;
+  const query = useQuery<Card>({
     queryKey: ['card', cardId],
-    queryFn: ({ signal }) => fetchCardDetails(cardId, signal),
-    enabled: Number.isInteger(cardId) && cardId > 0,
+    queryFn: ({ signal }) => fetchCardDetails(cardId!, signal),
+    enabled: CardIdSchema.safeParse(cardId).success,
     placeholderData: cachedCard,
   });
   return { ...query, data: query.data ?? cachedCard };

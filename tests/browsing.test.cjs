@@ -7,7 +7,7 @@ const {
   normalizeCardFilters,
   hasNoSelections,
   matchesAspects,
-  buildCardFilters,
+  buildCardQuery,
   countActiveFilters,
   DEFAULT_FILTERS,
   FILTER_GROUPS,
@@ -16,10 +16,12 @@ const {
   rarityFilterOptions,
   typeFilterOptions,
 } = require('@data/CardFilters');
+const { AspectCodes } = require('@data/Aspect');
+const { TypeCodes } = require('@data/Type');
 const { useFilterStore } = require('@data/stores/useFilterStore');
 const resetAllFilters = () => useFilterStore.getState().reset();
 const { createSearchController } = require('@data/searchController');
-const { fetchCards } = require('@data/fetchCards');
+const { fetchCards, INITIAL_PAGE_PARAM } = require('@data/fetchCards');
 const {
   HttpError,
   shouldRetryQuery,
@@ -28,7 +30,7 @@ const {
 } = require('@data/queryHelpers');
 const { getCardImages } = require('@data/cardImages');
 const { getCardVariants } = require('@data/cardVariants');
-const { getCachedCard } = require('@data/getCachedCard');
+const { flattenCards, getCachedCard } = require('@data/getCachedCard');
 const { parseAppIntent } = require('@data/appIntentParams');
 
 const all = () => ({
@@ -38,24 +40,54 @@ const all = () => ({
   rarities: [...rarityFilterOptions],
   types: [...typeFilterOptions],
 });
-const card = (id, aspects = []) => ({
-  id,
-  attributes: {
-    title: `Card ${id}`,
-    aspects: { data: aspects.map((name) => ({ attributes: { name } })) },
-  },
+const id = (number) => String(number).padStart(24, '0');
+const card = (number, aspects = []) => ({
+  id: id(number),
+  title: `Card ${number}`,
+  aspects,
 });
-const page = (number, pageCount, data = []) => ({
-  data,
-  meta: {
-    pagination: {
-      page: number,
-      pageCount,
-      pageSize: 50,
-      total: pageCount * 50,
-    },
+const rawCard = (number, aspects = []) => ({
+  id: id(number),
+  cardNumber: number,
+  url: `/card/${id(number)}`,
+  card: {
+    cardUID: String(number),
+    title: `Card ${number}`,
+    subtitle: null,
+    unique: false,
+    cost: null,
+    types: [{ name: 'Unit' }],
+    arenas: [],
+    aspects: aspects.map((name) => ({ name })),
   },
+  set: null,
+  rarity: null,
+  variantType: null,
+  cardImage: null,
 });
+const group = (page, totalPages, docs = []) => ({
+  docs,
+  page,
+  totalPages,
+  hasNextPage: page < totalPages,
+});
+const body = (groups = {}) => ({
+  leaders: group(1, 0),
+  bases: group(1, 0),
+  other: group(1, 0),
+  ...groups,
+});
+const requestedGroup = (url) => {
+  const request = qs.parse(new URL(url).search.slice(1));
+  const [type] = request.filters.cardTypes;
+  const name =
+    type === TypeCodes.Leader
+      ? 'leaders'
+      : type === TypeCodes.Base
+        ? 'bases'
+        : 'other';
+  return { request, name, page: Number(request.page) };
+};
 
 test('filter identity is canonical, isolated, and includes Neutral', () => {
   const filters = all();
@@ -82,82 +114,125 @@ test('filter identity is canonical, isolated, and includes Neutral', () => {
   );
   for (const key of ['aspects', 'expansions', 'rarities', 'types'])
     assert.equal(hasNoSelections({ ...all(), [key]: [] }), true);
-  const conditions = buildCardFilters({
-    ...all(),
-    search: 'Luke',
-    aspects: ['Neutral'],
-  }).$and;
-  assert.deepEqual(conditions[0], { variantOf: { id: { $null: true } } });
-  assert.equal(conditions[1].$or.length, 3);
-  assert.deepEqual(conditions[2], {
-    $or: [{ aspects: { id: { $null: true } } }],
-  });
 });
 
-test('None does not fetch; empty client-filtered pages advance to matches or exhaustion', async (t) => {
-  let calls = 0;
+test('card queries scope each group and leave Neutral to the client', () => {
+  const neutral = buildCardQuery(
+    {
+      ...all(),
+      search: 'Luke',
+      aspects: ['Neutral'],
+      types: ['Leader', 'Unit'],
+    },
+    'other',
+  );
+  assert.equal(neutral.filters.search, 'Luke');
+  assert.equal(neutral.filters.aspects, undefined);
+  assert.deepEqual(neutral.filters.cardTypes, [TypeCodes.Unit]);
+  assert.equal(neutral.filters.sets, undefined);
+  assert.equal(neutral.filters.rarity, undefined);
+
+  const aggression = buildCardQuery(
+    { ...all(), aspects: ['Aggression'], expansions: ['SOR'] },
+    'leaders',
+  );
+  assert.deepEqual(aggression.filters.aspects, [AspectCodes.Aggression]);
+  assert.deepEqual(aggression.filters.cardTypes, [TypeCodes.Leader]);
+  assert.equal(aggression.filters.sets.length, 1);
+  assert.deepEqual(aggression.filterMethods, { aspects: 'or' });
+});
+
+test('None does not fetch; groups and empty client-filtered pages advance to matches or exhaustion', async (t) => {
+  const calls = [];
   const signal = new AbortController().signal;
   t.mock.method(global, 'fetch', async (url, options) => {
-    calls++;
     assert.equal(options.signal, signal);
-    const request = qs.parse(new URL(url).search.slice(1));
-    const number = Number(request.pagination.page);
+    const { name, page } = requestedGroup(url);
+    calls.push(`${name}:${page}`);
+    const docs = {
+      'leaders:1': [rawCard(1, ['Aggression', 'Cunning'])],
+      'leaders:2': [rawCard(2, ['Aggression'])],
+      'other:1': [rawCard(3, ['Aggression'])],
+    }[`${name}:${page}`];
     return {
       ok: true,
       json: async () =>
-        page(number, 3, [
-          card(number, number < 3 ? ['Aggression', 'Cunning'] : ['Aggression']),
-        ]),
+        body({ [name]: group(page, name === 'leaders' ? 2 : 1, docs) }),
     };
   });
   assert.deepEqual(
-    (await fetchCards({ ...all(), expansions: [] }, 1)).data,
-    [],
+    await fetchCards({ ...all(), expansions: [] }, INITIAL_PAGE_PARAM),
+    { cards: [] },
   );
-  assert.equal(calls, 0);
-  const result = await fetchCards(
-    { ...all(), aspects: ['Aggression'] },
-    1,
+  assert.equal(calls.length, 0);
+
+  const filters = { ...all(), aspects: ['Aggression'] };
+  const first = await fetchCards(filters, INITIAL_PAGE_PARAM, signal);
+  assert.deepEqual(
+    first.cards.map((item) => item.id),
+    [id(2)],
+  );
+  assert.deepEqual(calls, ['leaders:1', 'leaders:2']);
+  assert.deepEqual(first.next, { group: 'bases', page: 1 });
+
+  // The empty bases group is skipped over; the last group ends the list.
+  const last = await fetchCards(filters, first.next, signal);
+  assert.deepEqual(
+    last.cards.map((item) => item.id),
+    [id(3)],
+  );
+  assert.deepEqual(calls.slice(2), ['bases:1', 'other:1']);
+  assert.equal(last.next, undefined);
+
+  const empty = await fetchCards(
+    { ...all(), aspects: ['Neutral'], types: ['Unit'] },
+    INITIAL_PAGE_PARAM,
     signal,
   );
-  assert.deepEqual(
-    result.data.map((item) => item.id),
-    [3],
-  );
-  assert.equal(result.meta.pagination.page, 3);
-  assert.equal(calls, 3);
-  const empty = await fetchCards({ ...all(), aspects: ['Neutral'] }, 1, signal);
-  assert.deepEqual(empty.data, []);
-  assert.equal(empty.meta.pagination.page, 3);
+  assert.deepEqual(empty, { cards: [], next: undefined });
+  // Groups without a selected type are never requested.
+  assert.deepEqual(calls.slice(4), ['other:1']);
 });
 
 test('fetching forwards cancellation and rejects bad pagination and HTTP failures', async (t) => {
   const controller = new AbortController();
   const mock = t.mock.method(global, 'fetch', async () => {
     controller.abort();
-    return { ok: true, json: async () => page(1, 10, [card(1)]) };
+    return { ok: true, json: async () => body({ leaders: group(1, 10) }) };
   });
-  await assert.rejects(fetchCards(all(), 1, controller.signal), {
-    name: 'AbortError',
-  });
+  await assert.rejects(
+    fetchCards(all(), INITIAL_PAGE_PARAM, controller.signal),
+    {
+      name: 'AbortError',
+    },
+  );
   assert.equal(mock.mock.callCount(), 1);
-  await assert.rejects(fetchCards(all(), 1, controller.signal), {
-    name: 'AbortError',
-  });
+  await assert.rejects(
+    fetchCards(all(), INITIAL_PAGE_PARAM, controller.signal),
+    {
+      name: 'AbortError',
+    },
+  );
   assert.equal(mock.mock.callCount(), 1);
   mock.mock.mockImplementation(async () => ({
     ok: true,
-    json: async () => page(1, 2.5),
+    json: async () => body({ leaders: group(1, 2.5) }),
   }));
-  await assert.rejects(fetchCards(all(), 1), /Invalid card pagination/);
+  await assert.rejects(
+    fetchCards(all(), INITIAL_PAGE_PARAM),
+    /Invalid card pagination/,
+  );
   mock.mock.mockImplementation(async () => ({
     ok: true,
-    json: async () => page(1, 3),
+    json: async () => body({ leaders: group(1, 3) }),
   }));
-  await assert.rejects(fetchCards(all(), 2), /Invalid card pagination/);
+  await assert.rejects(
+    fetchCards(all(), { group: 'leaders', page: 2 }),
+    /Invalid card pagination/,
+  );
   mock.mock.mockImplementation(async () => ({ ok: false, status: 404 }));
   await assert.rejects(
-    fetchCards(all(), 1),
+    fetchCards(all(), INITIAL_PAGE_PARAM),
     (error) => error instanceof HttpError && error.status === 404,
   );
 });
@@ -276,32 +351,38 @@ test('active filter count covers search and every group', () => {
   }
 });
 
-test('variants are sorted without mutating cached data; art and dimensions fall back together', () => {
-  const printings = Object.freeze([
-    { id: 2, variantTypes: [{ name: 'Showcase' }] },
-    { id: 3, variantTypes: [{ name: 'Hyperspace' }] },
-    { id: 4, variantTypes: [{ name: 'Foil' }] },
+test('variants are sorted without mutating cached data; images fall back per side', () => {
+  const variants = Object.freeze([
+    { id: 'b', name: 'Showcase' },
+    { id: 'c', name: 'Hyperspace' },
+    { id: 'd', name: 'Hyperspace Foil' },
+    { id: 'a', name: 'Standard' },
   ]);
-  const variants = getCardVariants({ original: { id: 1 }, printings });
-  assert.equal(variants.Standard, 1);
-  assert.equal(variants.Hyperspace, 3);
-  assert.equal(variants.Foil, undefined);
-  assert.equal(printings[0].id, 2);
-  const art = {
-    data: {
-      attributes: {
-        width: 200,
-        height: 300,
-        url: 'https://example.test/card.png',
-      },
-    },
+  const standard = { id: 'a', variantName: 'Standard', variants };
+  assert.deepEqual(getCardVariants(standard), {
+    Standard: 'a',
+    Hyperspace: 'c',
+    Showcase: 'b',
+  });
+  assert.equal(variants[0].id, 'b');
+  // The viewed printing is always offered, even before variants load.
+  assert.deepEqual(
+    getCardVariants({ id: 'e', variantName: 'Standard', variants: [] }),
+    { Standard: 'e' },
+  );
+  assert.deepEqual(getCardVariants(undefined), {});
+  const image = {
+    width: 200,
+    height: 300,
+    url: 'https://example.test/card.png',
   };
   const images = getCardImages(
-    { artFront: { data: null } },
-    { artFront: art },
+    { front: null, back: null },
+    { front: image, back: null },
     100,
   );
-  assert.equal(images[0].art, art);
+  assert.equal(images.length, 1);
+  assert.equal(images[0].image, image);
   assert.equal(images[0].width, 100);
   assert.equal(images[0].height, 150);
   assert.deepEqual(getCardImages(undefined, undefined, 100), []);
@@ -318,10 +399,17 @@ test('in-memory cards remain usable after background errors', async () => {
     },
   });
   try {
-    const data = { pages: [page(1, 1, [card(42)])], pageParams: [1] };
+    const data = {
+      pages: [{ cards: [card(42), card(42), card(43)] }],
+      pageParams: [INITIAL_PAGE_PARAM],
+    };
+    assert.deepEqual(
+      flattenCards(data).map((item) => item.id),
+      [id(42), id(43)],
+    );
     const key = ['cards', all()];
     client.setQueryData(key, data);
-    assert.equal(getCachedCard(client, 42).id, 42);
+    assert.equal(getCachedCard(client, id(42)).id, id(42));
     assert.equal(
       client
         .getQueryCache()
@@ -338,7 +426,7 @@ test('in-memory cards remain usable after background errors', async () => {
     );
     assert.equal(client.getQueryState(key).status, 'error');
     assert.equal(client.getQueryData(key), data);
-    assert.equal(getCachedCard(client, 42).id, 42);
+    assert.equal(getCachedCard(client, id(42)).id, id(42));
   } finally {
     client.clear();
   }
@@ -353,13 +441,13 @@ test('fresh cards are reused within the session, not across app launches', async
   const nextLaunch = new QueryClient();
   try {
     const data = card(42);
-    client.setQueryData(['card', 42], data);
+    client.setQueryData(['card', id(42)], data);
     const result = await client.fetchQuery({
-      queryKey: ['card', 42],
+      queryKey: ['card', id(42)],
       queryFn: () => assert.fail('Fresh cards should not refetch'),
     });
     assert.equal(result, data);
-    assert.equal(nextLaunch.getQueryData(['card', 42]), undefined);
+    assert.equal(nextLaunch.getQueryData(['card', id(42)]), undefined);
     assert.equal(QUERY_CACHE_TIME, 60 * 60 * 1000);
   } finally {
     client.clear();
@@ -367,15 +455,13 @@ test('fresh cards are reused within the session, not across app launches', async
   }
 });
 
-test('intent validation rejects malformed, nonpositive, and unknown inputs', () => {
-  assert.equal(
-    parseAppIntent({ name: 'openCard', params: { id: -1, title: 'Bad' } }),
-    null,
-  );
-  assert.equal(
-    parseAppIntent({ name: 'openCard', params: { id: 1.5, title: 'Bad' } }),
-    null,
-  );
+test('intent validation rejects malformed, legacy numeric, and unknown inputs', () => {
+  for (const badId of [-1, 42, '42', 'not-a-card-id', id(1) + '0'])
+    assert.equal(
+      parseAppIntent({ name: 'openCard', params: { id: badId, title: 'Bad' } }),
+      null,
+      String(badId),
+    );
   assert.equal(
     parseAppIntent({ name: 'showExpansion', params: { expansion: 'unknown' } }),
     null,
@@ -387,8 +473,8 @@ test('intent validation rejects malformed, nonpositive, and unknown inputs', () 
     'Luke',
   );
   assert.equal(
-    parseAppIntent({ name: 'openCard', params: { id: 42, title: 'Card' } })
+    parseAppIntent({ name: 'openCard', params: { id: id(42), title: 'Card' } })
       .params.id,
-    42,
+    id(42),
   );
 });

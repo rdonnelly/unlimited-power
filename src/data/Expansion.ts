@@ -1,26 +1,26 @@
 import * as z from 'zod';
 
-// https://admin.starwarsunlimited.com/api/card-expansions
+// https://back.starwarsunlimited.com/api/card-database/filters (see `sets`)
 
 const VALUES = [
-  'SOR', // 2, Spark of Rebellion
-  'SHD', // 8, Shadows of the Galaxy
-  'TWI', // 18, Twilight of the Republic
-  'JTL', // 23, Jump to Lightspeed
-  'LOF', // 53, Legends of the Force
-  'IBH', // 68, Intro Battle: Hoth
-  'SEC', // 73, Secrets of Power
-  'LAW', // 93, A Lawless Time
-  'ASH', // 108, Ashes of the Empire
-  'HMW', // 128, Homeworlds
-  'IC27', // 143, Homeworlds
+  'SOR', // Spark of Rebellion
+  'SHD', // Shadows of the Galaxy
+  'TWI', // Twilight of the Republic
+  'JTL', // Jump to Lightspeed
+  'LOF', // Legends of the Force
+  'IBH', // Intro Battle: Hoth
+  'SEC', // Secrets of Power
+  'LAW', // A Lawless Time
+  'ASH', // Ashes of the Empire
+  'HMW', // Homeworlds
+  'IC27', // Icons 2027 Edition
 
-  'TS26', // 103, 2026 Twin Suns
+  'TS26', // 2026 Twin Suns
 
-  'C24', // 13, 2024 Convention Exclusive
-  'P25', // 38, 2025 Promo
-  'C25', // 63, 2025 Convention Exclusive
-  'P26', // 83, 2026 Promo
+  'C24', // 2024 Convention Exclusive
+  'P25', // 2025 Promo
+  'C25', // 2025 Convention Exclusive
+  'P26', // 2026 Promo
 ] as const;
 export const ExpansionEnum = z.enum(VALUES);
 export type Expansion = z.infer<typeof ExpansionEnum>;
@@ -46,25 +46,26 @@ export const ExpansionRank: Record<Expansion, number> = {
   P26: 16,
 } as const;
 
-export const ExpansionCodes: Record<Expansion, number> = {
-  SOR: 2,
-  SHD: 8,
-  TWI: 18,
-  JTL: 23,
-  LOF: 53,
-  IBH: 68,
-  SEC: 73,
-  LAW: 93,
-  ASH: 108,
-  HMW: 128,
-  IC27: 143,
+// IDs from /api/card-database/filters
+export const ExpansionCodes: Record<Expansion, string> = {
+  SOR: '6a502106bc64e6faa2bfd677',
+  SHD: '6a557707bc64e6faa2c007f6',
+  TWI: '6a56998bbc64e6faa2c01669',
+  JTL: '6a1f068a909b3783dbb5c1d0',
+  LOF: '6a674a2cd90b41f5a138b06b',
+  IBH: '6a674a2cd90b41f5a138b089',
+  SEC: '6a674a2dd90b41f5a138b093',
+  LAW: '6a674a2dd90b41f5a138b0bb',
+  ASH: '6abb8addd7686c731a4b4b17',
+  HMW: '6abb8aded7686c731a4b4b37',
+  IC27: '6ac5441c9f3ec0ea66b6a6ee',
 
-  TS26: 103,
+  TS26: '6a674a2ed90b41f5a138b0cf',
 
-  C24: 13,
-  P25: 38,
-  C25: 63,
-  P26: 83,
+  C24: '6a674a2cd90b41f5a138b015',
+  P25: '6a674a2cd90b41f5a138b04d',
+  C25: '6a674a2cd90b41f5a138b07f',
+  P26: '6a674a2dd90b41f5a138b0a7',
 } as const;
 
 export const ExpansionNames: Record<Expansion, string> = {

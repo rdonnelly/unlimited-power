@@ -1,96 +1,119 @@
 import * as z from 'zod';
 
-import { ArtSchema, ArtThumbnailSchema } from '@data/CardArt';
-import {
-  ArenaAttributeSchema,
-  AspectAttributeSchema,
-  ExpansionAttributeSchema,
-  GenericAttributeSchema,
-  RarityAttributeSchema,
-  Type2AttributeSchema,
-  TypeAttributeSchema,
-  VariantAttributeSchema,
-} from '@data/Shared';
+import { type Aspect, AspectEnum } from '@data/Aspect';
+import { type Rarity, RarityEnum } from '@data/Rarity';
+import { type Type, TypeEnum } from '@data/Type';
 
-export const BaseCardAttributesSchema = z.object({
-  cardNumber: z.number(),
-  title: z.string(),
-  subtitle: z.nullable(z.string()),
-  unique: z.boolean(),
-  cardUid: z.string(),
+export const API_BASE_URL = 'https://back.starwarsunlimited.com/api';
 
-  cost: z.nullable(z.number()),
-  hp: z.nullable(z.number()),
-  power: z.nullable(z.number()),
-  text: z.nullable(z.string()),
-  textStyled: z.string(),
-  deployBox: z.nullable(z.string()),
-  deployBoxStyled: z.nullable(z.string()),
-  epicAction: z.nullable(z.string()),
-  epicActionStyled: z.nullable(z.string()),
-  rules: z.nullable(z.string()),
-  rulesStyled: z.nullable(z.string()),
-  linkHtml: z.string(),
-  artist: z.string(),
-  hasFoil: z.boolean(),
-  hyperspace: z.boolean(),
-  showcase: z.boolean(),
+// Printing IDs are 24-character hex (Mongo) IDs.
+export const CardIdSchema = z.string().regex(/^[0-9a-f]{24}$/i);
 
-  arenas: ArenaAttributeSchema,
-  aspectDuplicates: AspectAttributeSchema,
-  aspects: AspectAttributeSchema,
-  rarity: RarityAttributeSchema,
-  type: TypeAttributeSchema,
-  type2: Type2AttributeSchema,
+type RawNamed = { name: string };
 
-  expansion: ExpansionAttributeSchema,
-  keywords: GenericAttributeSchema,
-  traits: GenericAttributeSchema,
+type RawImage = { url: string; width: number; height: number };
 
-  artBack: ArtSchema,
-  artBackHorizontal: z.nullable(z.boolean()),
-  artFront: ArtSchema,
-  artFrontHorizontal: z.nullable(z.boolean()),
-  artThumbnail: ArtThumbnailSchema,
+// The parts of `card-database` printings that the app reads. `/cards` returns
+// them in grouped pages and `/card-printing/:id` returns one.
+export type RawPrinting = {
+  id: string;
+  cardNumber: number;
+  url: string;
+  card: {
+    cardUID: string;
+    title: string;
+    subtitle: string | null;
+    unique: boolean;
+    cost: number | null;
+    types: RawNamed[];
+    arenas: RawNamed[];
+    aspects: RawNamed[];
+    printings?: {
+      id: string;
+      set: string | null;
+      cardNumber: number;
+      variantType: RawNamed | null;
+    }[];
+    cardNotes?: { docs: { noteText_html: string }[] };
+  };
+  set: { code: string; name: string } | null;
+  rarity: RawNamed | null;
+  variantType: RawNamed | null;
+  cardImage: RawImage | null;
+  reverse?: { cardImage?: RawImage | null } | null;
+};
 
-  // probably don't need these for now
-  // cardId: z.nullable(z.string()),
-  // cardCount: z.number(),
-  // createdAt: z.coerce.date(),
-  // updatedAt: z.coerce.date(),
-  // publishedAt: z.coerce.date(),
-  // locale: LocaleSchema,
-  // localizations: LocalizationsSchema,
-});
-export type BaseCardAttributes = z.infer<typeof BaseCardAttributesSchema>;
+export type CardImage = { url: string; width: number; height: number };
 
-export const CardAttributesSchema = BaseCardAttributesSchema.extend({
-  variants: z.optional(
-    z
-      .object({
-        data: z.array(
-          z.object({
-            id: z.number(),
-            attributes: BaseCardAttributesSchema,
-          }),
-        ),
-      })
-      .or(
-        z.array(
-          z.object({
-            id: z.number(),
-            attributes: BaseCardAttributesSchema,
-          }),
-        ),
-      ),
-  ),
+export type CardVariant = { id: string; name: string };
 
-  variantTypes: z.nullable(VariantAttributeSchema),
-});
-export type CardAttributes = z.infer<typeof CardAttributesSchema>;
+// A printing of a card. The list returns one per card; details add the
+// variants (other printings in the same set) and rulings.
+export type Card = {
+  id: string;
+  uid: string;
+  title: string;
+  subtitle: string | null;
+  unique: boolean;
+  cost: number | null;
+  type: Type | null;
+  arenas: string[];
+  aspects: Aspect[];
+  rarity: Rarity | null;
+  cardNumber: number;
+  setCode: string | null;
+  variantName: string;
+  front: CardImage | null;
+  back: CardImage | null;
+  variants: CardVariant[];
+  rulings: string[];
+  url: string;
+};
 
-export const CardSchema = z.object({
-  id: z.number(),
-  attributes: CardAttributesSchema,
-});
-export type Card = z.infer<typeof CardSchema>;
+function toImage(image: RawImage | null | undefined): CardImage | null {
+  if (!image?.url || !(image.width > 0) || !(image.height > 0)) return null;
+  // Image file names contain spaces
+  return {
+    url: image.url.replaceAll(' ', '%20'),
+    width: image.width,
+    height: image.height,
+  };
+}
+
+function parseNames<T>(schema: z.ZodType<T>, items: RawNamed[]) {
+  return items.flatMap((item) => {
+    const result = schema.safeParse(item.name);
+    return result.success ? [result.data] : [];
+  });
+}
+
+export function toCard(printing: RawPrinting): Card {
+  const { card } = printing;
+  return {
+    id: printing.id,
+    uid: card.cardUID,
+    title: card.title,
+    subtitle: card.subtitle || null,
+    unique: card.unique,
+    cost: card.cost ?? null,
+    type: parseNames(TypeEnum, card.types)[0] ?? null,
+    arenas: card.arenas.map((arena) => arena.name),
+    aspects: parseNames(AspectEnum, card.aspects),
+    rarity:
+      parseNames(RarityEnum, printing.rarity ? [printing.rarity] : [])[0] ??
+      null,
+    cardNumber: printing.cardNumber,
+    setCode: printing.set?.code ?? null,
+    variantName: printing.variantType?.name || 'Standard',
+    front: toImage(printing.cardImage),
+    back: toImage(printing.reverse?.cardImage),
+    variants: (card.printings ?? [])
+      .filter((other) => other.set === (printing.set?.name ?? null))
+      .map((other) => ({
+        id: other.id,
+        name: other.variantType?.name || 'Standard',
+      })),
+    rulings: (card.cardNotes?.docs ?? []).map((note) => note.noteText_html),
+    url: printing.url,
+  };
+}

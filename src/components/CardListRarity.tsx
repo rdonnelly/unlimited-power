@@ -2,14 +2,14 @@ import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 
 import { RARITY_IMAGES } from '@components/CardIconRarity';
-import type { CardAttributes } from '@data/Card';
+import type { Card } from '@data/Card';
 
 export type CardListRarityProps = {
-  cardAttibutes: CardAttributes;
+  card: Card;
 };
 
-export function CardListRarity({ cardAttibutes }: CardListRarityProps) {
-  const rarity = cardAttibutes.rarity.data.attributes.name;
+export function CardListRarity({ card }: CardListRarityProps) {
+  const rarity = card.rarity;
 
   if (!rarity) {
     return null;

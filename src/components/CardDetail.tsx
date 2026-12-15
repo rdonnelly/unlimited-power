@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { CardDetailImages } from '@components/CardDetailImages';
@@ -11,19 +11,13 @@ import { useTheme } from '@hooks/useTheme';
 import { useIsOnline } from '@hooks/useIsOnline';
 
 type CardDetailProps = {
-  id: number;
+  id: string;
 };
 
 function CardDetail({ id }: CardDetailProps) {
   const { theme } = useTheme();
   const isOnline = useIsOnline();
   const { data, isFetching, isPaused, isError, refetch } = useCardDetails(id);
-
-  const variantName = useMemo(() => {
-    return (
-      data?.attributes.variantTypes?.data[0]?.attributes.name || 'Standard'
-    );
-  }, [data]);
 
   if (!data && (isError || isPaused)) {
     return (
@@ -65,10 +59,10 @@ function CardDetail({ id }: CardDetailProps) {
         />
       ) : null}
       <View style={styles.content}>
-        <CardDetailImages cardId={id} variantName={variantName} />
+        <CardDetailImages cardId={id} />
       </View>
-      <CardDetailRulesClarifications cardAttributes={data.attributes} />
-      <CardDetailLinks cardAttributes={data.attributes} />
+      <CardDetailRulesClarifications card={data} />
+      <CardDetailLinks card={data} />
     </View>
   );
 }

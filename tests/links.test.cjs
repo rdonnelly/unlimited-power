@@ -2,13 +2,14 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { parseLinkPath, parseListLinkParams } = require('@data/linkParams');
 
-test('card links need a positive integer id', () => {
-  assert.deepEqual(parseLinkPath('card/123'), { screen: 'card', id: 123 });
-  assert.deepEqual(parseLinkPath('/card/123/'), { screen: 'card', id: 123 });
-  for (const path of ['card/0', 'card/-4', 'card/1.5', 'card/abc', 'card']) {
+test('card links need a 24-character hex printing id', () => {
+  const id = '6b08305e6685a374245048c8';
+  assert.deepEqual(parseLinkPath(`card/${id}`), { screen: 'card', id });
+  assert.deepEqual(parseLinkPath(`/card/${id}/`), { screen: 'card', id });
+  for (const path of ['card/123', 'card/abc', `card/${id}0`, 'card']) {
     assert.deepEqual(parseLinkPath(path), { screen: 'list' }, path);
   }
-  assert.deepEqual(parseLinkPath('card/1/extra'), { screen: 'list' });
+  assert.deepEqual(parseLinkPath(`card/${id}/extra`), { screen: 'list' });
 });
 
 test('list links parse filters; unknown paths leave filters alone', () => {

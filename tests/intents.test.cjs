@@ -77,7 +77,7 @@ test('intent delivery validates, dismisses filters, and retries acknowledgments 
   const card = {
     id: 'card-1',
     name: 'openCard',
-    params: { id: 1, title: 'Test card' },
+    params: { id: '6b08305e6685a374245048c8', title: 'Test card' },
   };
   await processPending([card]);
   assert.equal(actions.length, 0);
@@ -103,7 +103,7 @@ test('intent delivery validates, dismisses filters, and retries acknowledgments 
   assert.ok(acknowledged.includes('retry'));
 
   await processPending([
-    { id: 'invalid', name: 'openCard', params: { id: -1 } },
+    { id: 'invalid', name: 'openCard', params: { id: 'nope' } },
   ]);
   assert.equal(actions.length, 2);
   assert.ok(acknowledged.includes('invalid'));

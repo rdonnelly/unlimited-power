@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { CardIdSchema } from '@data/Card';
 import { ExpansionEnum } from '@data/Expansion';
 
 const intentSchema = z.discriminatedUnion('name', [
@@ -12,7 +13,7 @@ const intentSchema = z.discriminatedUnion('name', [
   }),
   z.object({
     name: z.literal('openCard'),
-    params: z.object({ id: z.number().int().positive(), title: z.string() }),
+    params: z.object({ id: CardIdSchema, title: z.string() }),
   }),
 ]);
 

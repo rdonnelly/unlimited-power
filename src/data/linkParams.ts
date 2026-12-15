@@ -1,17 +1,17 @@
 import qs from 'qs';
-import * as z from 'zod';
 
+import { CardIdSchema } from '@data/Card';
 import { type CardFilters, FILTER_GROUPS } from '@data/CardFilters';
 
 // Deep links (unlimitedpower://…):
-//   card/:id                  a single card
+//   card/:id                  a single card (printing ID from the card database)
 //   cards?q=&aspects=&sets=&types=&rarities=
 //                             the card list with these filters (comma-separated)
 // A missing filter param means "all"; an empty one (sets=) means "none".
 // Unknown values are dropped, and a param with only unknown values is ignored.
 
 export type LinkTarget =
-  | { screen: 'card'; id: number }
+  | { screen: 'card'; id: string }
   | { screen: 'list'; filters?: Partial<CardFilters> };
 
 const PARAM_FOR_GROUP = {
@@ -20,9 +20,6 @@ const PARAM_FOR_GROUP = {
   types: 'types',
   rarities: 'rarities',
 } as const;
-
-// Same rule as the openCard App Intent.
-const cardIdSchema = z.coerce.number().int().positive();
 
 function parseGroup(raw: unknown, options: readonly string[]) {
   if (typeof raw !== 'string') return undefined;
@@ -52,11 +49,11 @@ export function parseListLinkParams(query: string): Partial<CardFilters> {
 }
 
 export function parseCardLinkId(raw: string) {
-  const result = cardIdSchema.safeParse(raw);
+  const result = CardIdSchema.safeParse(raw);
   return result.success ? result.data : undefined;
 }
 
-// `path` is the URL without its scheme prefix, e.g. "card/123" or "cards?sets=SOR".
+// `path` is the URL without its scheme prefix, e.g. "card/<id>" or "cards?sets=SOR".
 export function parseLinkPath(path: string): LinkTarget {
   const [pathname = '', query = ''] = path.split('?', 2);
   const segments = pathname.split('/').filter(Boolean);

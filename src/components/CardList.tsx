@@ -9,6 +9,7 @@ import { Error } from '@components/Error';
 import { QueryNotice } from '@components/QueryNotice';
 import { useCards } from '@data/hooks/useCards';
 import { countActiveFilters } from '@data/CardFilters';
+import { flattenCards } from '@data/getCachedCard';
 import { useFilterStore } from '@data/stores/useFilterStore';
 import { useTheme } from '@hooks/useTheme';
 import { useIsOnline } from '@hooks/useIsOnline';
@@ -16,7 +17,7 @@ import { useIsOnline } from '@hooks/useIsOnline';
 type CardListProps = {
   bottomInset?: number;
   onPressItem: (
-    id: number,
+    id: string,
     index: number,
     title: string,
     caption?: string,
@@ -43,9 +44,7 @@ export function CardList({
     refetch,
   } = useCards();
 
-  const cards = useMemo(() => {
-    return data?.pages.flatMap((page) => page.data) ?? [];
-  }, [data]);
+  const cards = useMemo(() => flattenCards(data), [data]);
 
   const cardCount = useMemo(() => {
     return cards.length;
@@ -143,7 +142,7 @@ export function CardList({
       <View style={[styles.listContainer, themeStyles.background0]}>
         <FlashList
           data={cards}
-          keyExtractor={(card) => String(card.id)}
+          keyExtractor={(card) => card.id}
           refreshing={isFetching && !isFetchingNextPage && !isLoading}
           onRefresh={() => {
             void refetch({ cancelRefetch: false });

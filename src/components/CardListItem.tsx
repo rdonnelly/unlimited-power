@@ -9,7 +9,7 @@ import { useTheme } from '@hooks/useTheme';
 export type CardListItemProps = {
   card: Card;
   index: number;
-  onPress: (id: number, index: number, title: string, caption?: string) => void;
+  onPress: (id: string, index: number, title: string, caption?: string) => void;
 };
 
 export const ITEM_HEIGHT = 64;
@@ -29,20 +29,11 @@ export const CardListItem = ({
         themeStyles.borderSubdued,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={[
-        card.attributes.title,
-        card.attributes.subtitle,
-        card.attributes.type.data?.attributes.name,
-      ]
+      accessibilityLabel={[card.title, card.subtitle, card.type]
         .filter(Boolean)
         .join(', ')}
       onPress={() =>
-        handlePress(
-          card.id,
-          index,
-          card.attributes.title,
-          card.attributes.subtitle ?? undefined,
-        )
+        handlePress(card.id, index, card.title, card.subtitle ?? undefined)
       }
     >
       {({ pressed }) => (
@@ -60,9 +51,9 @@ export const CardListItem = ({
                 ellipsizeMode="tail"
                 style={[styles.cardTitle, themeStyles.color]}
               >
-                {card.attributes.title}
+                {card.title}
               </Text>
-              {card.attributes.unique ? (
+              {card.unique ? (
                 <Text style={[styles.cardTitle, themeStyles.color]}>⟡</Text>
               ) : null}
             </View>
@@ -72,36 +63,26 @@ export const CardListItem = ({
                 ellipsizeMode="tail"
                 style={[styles.cardInfo, themeStyles.colorSubdued]}
               >
-                {card.attributes.subtitle ? (
+                {card.subtitle ? (
                   <>
-                    <Text style={{ fontStyle: 'italic' }}>
-                      {card.attributes.subtitle}
-                    </Text>
+                    <Text style={{ fontStyle: 'italic' }}>{card.subtitle}</Text>
                     {' · '}
                   </>
                 ) : null}
-                {card.attributes.arenas.data.length
-                  ? `${card.attributes.arenas.data
-                      .map((arena) => arena.attributes.name)
-                      .join(', ')} `
-                  : null}
-                {card.attributes.type.data?.attributes.name}
+                {card.arenas.length ? `${card.arenas.join(', ')} ` : null}
+                {card.type}
                 <Text>{' · '}</Text>
-                {card.attributes.cost &&
-                card.attributes.type.data &&
-                !['Leader', 'Leader Unit'].includes(
-                  card.attributes.type.data.attributes.name,
-                ) ? (
+                {card.cost && card.type && !card.type.startsWith('Leader') ? (
                   <>
-                    {card.attributes.cost}
+                    {card.cost}
                     {' · '}
                   </>
                 ) : null}
               </Text>
-              <CardListRarity cardAttibutes={card.attributes} />
+              <CardListRarity card={card} />
             </View>
           </View>
-          <CardListAspects card={card.attributes} />
+          <CardListAspects card={card} />
           <FontAwesome6
             name="chevron-right"
             size={16}

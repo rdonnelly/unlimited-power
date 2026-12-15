@@ -1,23 +1,23 @@
 import * as z from 'zod';
 
 export const Types = [
-  'Base', // 7
-  'Event', // 8
-  'Leader', // 4
+  'Base',
+  'Event',
+  'Leader',
   'Leader Unit',
-  'Token', // 11
-  'Unit', // 9
-  'Upgrade', // 10
+  'Token',
+  'Unit',
+  'Upgrade',
 ] as const;
 
 export const TypeEnum = z.enum(Types);
 export type Type = z.infer<typeof TypeEnum>;
 
-export const TypeCodes: Record<Exclude<Type, 'Leader Unit'>, number> = {
-  Base: 7,
-  Event: 8,
-  Leader: 4,
-  Token: 11,
-  Unit: 9,
-  Upgrade: 10,
-} as const;
+// IDs from /api/card-database/filters, which has no Token or Leader Unit type.
+export const TypeCodes = {
+  Base: '6a674a2ad90b41f5a138afab',
+  Event: '6a674a2ad90b41f5a138afb5',
+  Leader: '6a674a2ad90b41f5a138af97',
+  Unit: '6a674a2ad90b41f5a138afbf',
+  Upgrade: '6a674a2ad90b41f5a138afc9',
+} as const satisfies Partial<Record<Type, string>>;

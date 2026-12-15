@@ -1,59 +1,92 @@
 import qs from 'qs';
 
+import { API_BASE_URL, type Card, type RawPrinting, toCard } from '@data/Card';
 import {
-  buildCardFilters,
+  buildCardQuery,
+  CARD_GROUPS,
   type CardFilters,
+  type CardGroup,
+  groupTypeIds,
   hasNoSelections,
   matchesAspects,
 } from '@data/CardFilters';
-import type { CardsResponse } from '@data/CardsResponse';
 import { HttpError } from '@data/queryHelpers';
 
 export const PAGE_SIZE = 50;
 
+// Each group (leaders, bases, everything else) is paged in turn.
+export type CardsPageParam = { group: CardGroup; page: number };
+export type CardsPage = { cards: Card[]; next?: CardsPageParam };
+
+export const INITIAL_PAGE_PARAM: CardsPageParam = { group: 'leaders', page: 1 };
+
+type RawGroupPage = {
+  docs: RawPrinting[];
+  page: number;
+  totalPages: number;
+  hasNextPage: boolean;
+};
+
+function firstPageAfter(
+  filters: CardFilters,
+  group: CardGroup,
+): CardsPageParam | undefined {
+  const next = CARD_GROUPS.slice(CARD_GROUPS.indexOf(group) + 1).find(
+    (candidate) => groupTypeIds(filters, candidate).length > 0,
+  );
+  return next && { group: next, page: 1 };
+}
+
 export async function fetchCards(
   filters: CardFilters,
-  page: number,
+  pageParam: CardsPageParam,
   signal?: AbortSignal,
-): Promise<CardsResponse> {
-  if (hasNoSelections(filters)) {
-    return {
-      data: [],
-      meta: {
-        pagination: { page: 1, pageSize: PAGE_SIZE, pageCount: 1, total: 0 },
-      },
-    };
-  }
+): Promise<CardsPage> {
+  if (hasNoSelections(filters)) return { cards: [] };
 
-  while (true) {
+  let param: CardsPageParam | undefined = pageParam;
+  while (param) {
     signal?.throwIfAborted();
+    const { group, page } = param;
+    if (!groupTypeIds(filters, group).length) {
+      param = firstPageAfter(filters, group);
+      continue;
+    }
+
     const query = qs.stringify({
-      sort: ['type.sortValue:asc', 'expansion.id:asc', 'cardNumber:asc'],
-      pagination: { page, pageSize: PAGE_SIZE },
-      filters: buildCardFilters(filters),
+      locale: 'en',
+      sort: 'set._order',
+      page,
+      limit: PAGE_SIZE,
+      ...buildCardQuery(filters, group),
     });
     const response = await fetch(
-      `https://admin.starwarsunlimited.com/api/card-list?locale=en&${query}`,
-      { signal },
+      `${API_BASE_URL}/card-database/cards?${query}`,
+      {
+        signal,
+      },
     );
     if (!response.ok) throw new HttpError(response.status);
-    const body = (await response.json()) as CardsResponse;
+    const body = (await response.json()) as Record<CardGroup, RawGroupPage>;
     signal?.throwIfAborted();
-    const pagination = body.meta.pagination;
+    const result = body[group];
     if (
-      pagination.page !== page ||
-      !Number.isInteger(pagination.pageCount) ||
-      pagination.pageCount < 0
+      result.page !== page ||
+      !Number.isInteger(result.totalPages) ||
+      result.totalPages < 0
     ) {
       throw new Error('Invalid card pagination');
     }
-    const data = body.data.filter((card) =>
-      matchesAspects(card, filters.aspects),
-    );
-    if (data.length || page >= pagination.pageCount) {
-      return { ...body, data };
-    }
+
+    const cards = result.docs
+      .map(toCard)
+      .filter((card) => matchesAspects(card, filters.aspects));
+    const next = result.hasNextPage
+      ? { group, page: page + 1 }
+      : firstPageAfter(filters, group);
     // An empty filtered page is not the end of the server's result set.
-    page += 1;
+    if (cards.length || !next) return { cards, next };
+    param = next;
   }
+  return { cards: [] };
 }

@@ -8,7 +8,7 @@ extension OpenCardIntent: DonatableAppIntent {
   struct DonationParams: Record {
     // A `@Field` needs an initial value, because a record is created with `init()` and then filled
     // in. `.required` rejects params without the field, so these defaults are never used.
-    @Field(.required) var id: Int = 0
+    @Field(.required) var id: String = ""
     @Field(.required) var title: String = ""
   }
 

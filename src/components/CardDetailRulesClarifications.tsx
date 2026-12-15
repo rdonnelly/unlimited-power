@@ -3,16 +3,16 @@ import { memo, useMemo } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import RenderHtml, { type MixedStyleRecord } from 'react-native-render-html';
 
-import type { CardAttributes } from '@data/Card';
+import type { Card } from '@data/Card';
 import { useTheme } from '@hooks/useTheme';
 import { colors } from '@styles/colors';
 
 type CardDetailRulesClarificationsProps = {
-  cardAttributes: CardAttributes;
+  card: Card;
 };
 
 function CardDetailRulesClarifications({
-  cardAttributes,
+  card,
 }: CardDetailRulesClarificationsProps) {
   const { theme, themeStyles } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
@@ -31,15 +31,7 @@ function CardDetailRulesClarifications({
     } satisfies MixedStyleRecord;
   }, [theme]);
 
-  const rulesStyled = cardAttributes.rulesStyled
-    ?.replace('\n', '')
-    .replaceAll('</td><td>', ': ')
-    .replaceAll('<td>', '<p>')
-    .replaceAll('</td>', '</p>')
-    .replaceAll(/<\/?tr>|<\/?tbody>|<\/?table>/g, '')
-    .replaceAll('<figure class="table">', '')
-    .replaceAll('</figure>', '')
-    .trim();
+  const rulesStyled = card.rulings.join('').trim();
 
   if (!rulesStyled) {
     return null;
@@ -68,7 +60,7 @@ function CardDetailRulesClarifications({
         />
         <View style={styles.credit}>
           <A
-            href={`https://starwarsunlimited.com/cards?cid=${cardAttributes.cardUid}`}
+            href={`https://starwarsunlimited.com${card.url}`}
             style={[styles.creditText, themeStyles.colorSubdued]}
           >
             Source: starwarsunlimited.com
