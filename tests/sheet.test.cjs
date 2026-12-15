@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createCardSearchSheet } = require('../src/data/cardSearchSheet.ts');
+const { getSheetHeaderPadding } = require('../src/utils/sheetHeaderPadding.ts');
 
 function fixture() {
   const calls = [];
@@ -116,4 +117,26 @@ test('detaching cancels queued work and stale native completions cannot mark a n
   controller.attach(null);
   await queuedHide;
   assert.deepEqual(calls, ['new present']);
+});
+
+test('search header keeps padding below the field wherever the sheet sits', () => {
+  // iOS 26 floats the peek sheet above the home indicator.
+  assert.deepEqual(getSheetHeaderPadding('ios', '26.1', 34), {
+    paddingTop: 24,
+    paddingBottom: 24,
+  });
+  // Earlier iOS sheets reach the screen edge, so the header clears the inset.
+  assert.deepEqual(getSheetHeaderPadding('ios', '18.5', 34), {
+    paddingTop: 24,
+    paddingBottom: 34,
+  });
+  assert.deepEqual(getSheetHeaderPadding('ios', '18.5', 0), {
+    paddingTop: 24,
+    paddingBottom: 24,
+  });
+  // Android's sheet adds the navigation bar inset below the header.
+  assert.deepEqual(getSheetHeaderPadding('android', 35, 48), {
+    paddingTop: 48,
+    paddingBottom: 0,
+  });
 });

@@ -2,12 +2,14 @@ import { TrueSheet } from '@lodev09/react-native-true-sheet';
 import { type RefObject, useRef } from 'react';
 import {
   Keyboard,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { getSheetHeaderPadding } from 'src/utils/sheetHeaderPadding';
 import { CardSearch } from '@components/CardSearch';
 
 import { Button } from '@components/Button';
@@ -39,10 +41,11 @@ export function CardListBottomSheet({
   const detentIndex = useRef(0);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
-  // The sheet adds the bottom safe-area inset below the header at the peek
-  // detent, so subtract it from the header's own bottom padding to keep the
-  // search field vertically centered (the top padding also clears the grabber).
-  const headerPadding = Math.max(HEADER_MIN_PADDING, insets.bottom);
+  const headerPadding = getSheetHeaderPadding(
+    Platform.OS,
+    Platform.Version,
+    insets.bottom,
+  );
 
   const collapse = () => {
     Keyboard.dismiss();
@@ -79,11 +82,7 @@ export function CardListBottomSheet({
       onDidDismiss={onDismiss}
       header={
         <View
-          style={{
-            paddingHorizontal: 16,
-            paddingTop: headerPadding,
-            paddingBottom: headerPadding - insets.bottom,
-          }}
+          style={[styles.header, headerPadding]}
           onLayout={(event) =>
             onPeekHeightChange(event.nativeEvent.layout.height)
           }
@@ -144,11 +143,9 @@ function FilterGroupChips({ group }: { group: FilterGroup }) {
   );
 }
 
-// Clears the native grabber above the search field.
-const HEADER_MIN_PADDING = 24;
-
 const styles = StyleSheet.create({
   sheet: { flex: 1 },
+  header: { paddingHorizontal: 16 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontSize: 22, fontWeight: '700' },
   scrollContainer: { flex: 1 },
