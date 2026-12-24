@@ -35,6 +35,11 @@ export function CardDetailImages({ cardId }: CardDetailImagesProps) {
     refetch: refetchVariant,
   } = useCardDetails(variants[variantKey] ?? cardId);
 
+  // The previous printing's art stays visible until the selected one arrives.
+  const isLoadingVariant =
+    variantFetching &&
+    selectedVariantCard?.id !== (variants[variantKey] ?? cardId);
+
   const variantSelections = useMemo(() => {
     return [variantKey];
   }, [variantKey]);
@@ -94,6 +99,7 @@ export function CardDetailImages({ cardId }: CardDetailImagesProps) {
           {cardImages.map((cardImageProps, i) => (
             <CardDetailImage
               {...cardImageProps}
+              loading={isLoadingVariant}
               key={`${cardId}-${cardImageProps.image.url}-${i}`}
               accessibilityLabel={`${standardVariantCard?.title ?? 'Card'}, image ${i + 1}`}
             />

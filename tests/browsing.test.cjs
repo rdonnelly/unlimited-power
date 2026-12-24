@@ -36,6 +36,7 @@ const {
   QUERY_CACHE_TIME,
 } = require('@data/queryHelpers');
 const { getCardImages } = require('@data/cardImages');
+const { toCard } = require('@data/Card');
 const { getCardVariants } = require('@data/cardVariants');
 const { flattenCards, getCachedCard } = require('@data/getCachedCard');
 const { parseAppIntent } = require('@data/appIntentParams');
@@ -521,6 +522,40 @@ test('variants are sorted without mutating cached data; images fall back per sid
   assert.equal(images[0].width, 100);
   assert.equal(images[0].height, 150);
   assert.deepEqual(getCardImages(undefined, undefined, 100), []);
+});
+
+test('horizontal cards stored as portrait files are rotated upright', () => {
+  const portrait = {
+    url: 'https://example.test/a b.png',
+    width: 716,
+    height: 1000,
+  };
+  const landscape = {
+    url: 'https://example.test/c.png',
+    width: 1000,
+    height: 716,
+  };
+  const leader = toCard({
+    ...rawCard(1),
+    orientation: 'horizontal',
+    cardImage: portrait,
+    reverse: { orientation: 'vertical', cardImage: portrait },
+  });
+  assert.deepEqual(leader.front, {
+    url: 'https://example.test/a%20b.png',
+    width: 1000,
+    height: 716,
+    rotated: true,
+  });
+  assert.equal(leader.back.rotated, false);
+  assert.equal(leader.back.width, 716);
+  const base = toCard({
+    ...rawCard(2),
+    orientation: 'horizontal',
+    cardImage: landscape,
+  });
+  assert.equal(base.front.rotated, false);
+  assert.equal(base.front.width, 1000);
 });
 
 test('in-memory cards remain usable after background errors', async () => {

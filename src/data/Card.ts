@@ -13,6 +13,8 @@ type RawNamed = { name: string };
 
 type RawImage = { url: string; width: number; height: number };
 
+type RawOrientation = 'horizontal' | 'vertical';
+
 // The parts of `card-database` printings that the app reads. `/cards` returns
 // them in grouped pages and `/card-printing/:id` returns one.
 export type RawPrinting = {
@@ -41,11 +43,23 @@ export type RawPrinting = {
   set: { code: string; name: string } | null;
   rarity: RawNamed | null;
   variantType: RawNamed | null;
+  orientation?: RawOrientation | null;
   cardImage: RawImage | null;
-  reverse?: { cardImage?: RawImage | null } | null;
+  reverse?: {
+    orientation?: RawOrientation | null;
+    cardImage?: RawImage | null;
+  } | null;
 };
 
-export type CardImage = { url: string; width: number; height: number };
+// `width`/`height` are the card's display dimensions. When `rotated` is set,
+// the image file is stored sideways (90° counter-clockwise) and must be turned
+// 90° clockwise to read correctly.
+export type CardImage = {
+  url: string;
+  width: number;
+  height: number;
+  rotated: boolean;
+};
 
 export type CardVariant = { id: string; name: string };
 
@@ -72,13 +86,19 @@ export type Card = {
   url: string;
 };
 
-function toImage(image: RawImage | null | undefined): CardImage | null {
+function toImage(
+  image: RawImage | null | undefined,
+  orientation: RawOrientation | null | undefined,
+): CardImage | null {
   if (!image?.url || !(image.width > 0) || !(image.height > 0)) return null;
-  // Image file names contain spaces
+  // Many horizontal leaders and bases are uploaded as portrait files.
+  const rotated = orientation === 'horizontal' && image.height > image.width;
   return {
+    // Image file names contain spaces
     url: image.url.replaceAll(' ', '%20'),
-    width: image.width,
-    height: image.height,
+    width: rotated ? image.height : image.width,
+    height: rotated ? image.width : image.height,
+    rotated,
   };
 }
 
@@ -107,8 +127,8 @@ export function toCard(printing: RawPrinting): Card {
     cardNumber: printing.cardNumber,
     setCode: printing.set?.code ?? null,
     variantName: printing.variantType?.name || 'Standard',
-    front: toImage(printing.cardImage),
-    back: toImage(printing.reverse?.cardImage),
+    front: toImage(printing.cardImage, printing.orientation),
+    back: toImage(printing.reverse?.cardImage, printing.reverse?.orientation),
     variants: (card.printings ?? [])
       .filter((other) => other.set === (printing.set?.name ?? null))
       .map((other) => ({

@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   clamp,
@@ -23,6 +23,7 @@ export type CardDetailImageProps = {
   height: number;
   width: number;
   accessibilityLabel?: string;
+  loading?: boolean;
 };
 
 // TODO: blurhash based on color/orientation?
@@ -33,12 +34,16 @@ export function CardDetailImage({
   height,
   width,
   accessibilityLabel = 'Card image',
+  loading = false,
 }: CardDetailImageProps) {
   const imageUrl = image.url;
 
-  const { themeStyles } = useTheme();
+  const { theme, themeStyles } = useTheme();
   const imageRef = useRef<Image>(null);
   const [failed, setFailed] = useState(false);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const isLoading =
+    loading || (!!imageUrl && !failed && loadedUrl !== imageUrl);
   const [isSharing, setIsSharing] = useState(false);
   const sharing = useRef(false);
 
@@ -183,7 +188,7 @@ export function CardDetailImage({
           <GestureDetector gesture={composedGesture}>
             <Animated.View
               collapsable={false}
-              style={[!reducedMotion && animatedStyle]}
+              style={[{ height, width }, !reducedMotion && animatedStyle]}
               accessible
               accessibilityRole="image"
               accessibilityLabel={accessibilityLabel}
@@ -192,7 +197,7 @@ export function CardDetailImage({
                   ? 'Touch and hold to share, or use the Share image action. Pinch to zoom.'
                   : 'Pinch to zoom.'
               }
-              accessibilityState={{ busy: isSharing }}
+              accessibilityState={{ busy: isSharing || isLoading }}
               accessibilityActions={
                 sharingIsAvailable
                   ? [{ name: 'share', label: 'Share image' }]
@@ -206,19 +211,40 @@ export function CardDetailImage({
               <Image
                 ref={imageRef}
                 accessible={false}
-                style={[styles.image, { height, width }]}
+                style={[
+                  styles.image,
+                  image.rotated
+                    ? {
+                        position: 'absolute',
+                        // The file's own size, centered, then turned upright.
+                        height: width,
+                        width: height,
+                        left: (width - height) / 2,
+                        top: (height - width) / 2,
+                        transform: [{ rotate: '90deg' }],
+                      }
+                    : { height, width },
+                ]}
                 source={imageUrl}
                 cachePolicy="disk"
                 placeholder={{ blurhash }}
                 contentFit="contain"
                 onError={() => setFailed(true)}
-                onLoad={() => setFailed(false)}
+                onLoad={() => {
+                  setFailed(false);
+                  setLoadedUrl(imageUrl);
+                }}
               />
             </Animated.View>
           </GestureDetector>
         ) : (
           <Text style={themeStyles.color}>No image available.</Text>
         )}
+        {isLoading && !failed ? (
+          <View pointerEvents="none" style={styles.loading}>
+            <ActivityIndicator size="large" color={theme.tintSubdued} />
+          </View>
+        ) : null}
         {failed ? (
           <View style={[styles.error, themeStyles.background300]}>
             <Text style={themeStyles.color}>
@@ -254,5 +280,12 @@ const styles = StyleSheet.create({
   },
   image: {
     borderRadius: 16,
+  },
+  loading: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
   },
 });
