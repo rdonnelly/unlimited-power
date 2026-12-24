@@ -60,6 +60,7 @@ export function CardListBottomSheet({
       detents={['peek', 0.7, 1]}
       dismissible={false}
       dimmed={false}
+      placement="leading"
       style={styles.sheet}
       scrollableRef={scrollRef}
       backgroundColor={theme.background200}
