@@ -25,6 +25,7 @@ const resetAllFilters = () => useFilterStore.getState().reset();
 const { createSearchController } = require('@data/searchController');
 const { fetchCards, INITIAL_PAGE_PARAM } = require('@data/fetchCards');
 const {
+  cardSearchText,
   matchesSearch,
   resolveSearchAnchor,
   searchWords,
@@ -311,6 +312,25 @@ test('search ignores accents, case, punctuation, spacing and word order', () => 
   assert.equal(matches('Scouting TIE Fighter', 'tie'), true);
   assert.equal(matches('Opposing parties', 'tie'), false);
   assert.equal(matches('Darth Vader Lightsaber', 'saber'), true);
+  // A match spanning words must cover them whole.
+  assert.equal(matches('Scouting TIE Fighter', 'tiefighter'), true);
+  assert.equal(matches('Give other allies +1/+0', 'hera'), false);
+  assert.equal(matches('ignore her aspect penalty', 'hera'), false);
+});
+
+test('search text keeps words apart where the rules HTML has icons or tags', () => {
+  const text = cardSearchText({
+    title: 'Rey',
+    subtitle: 'Keeping the Past',
+    abilityText_html:
+      '<p><strong>Sentinel</strong></p><p>Ignore her<i class="lexical-icon icon-heroism" data-icon="heroism">heroism</i>aspect penalty for a<span class="cardtag">Jedi</span>card&#39;s cost.</p>',
+    auxiliaryText_html: '<p>Epic Action: deploy.</p>',
+  });
+  const matches = (search) => matchesSearch(text, searchWords(search));
+  assert.equal(matches('hera'), false);
+  assert.equal(matches('heroism'), false);
+  assert.equal(matches('aspect jedi cards keeping'), true);
+  assert.equal(matches('epic deploy'), true);
 });
 
 test('the server gets the first literal search anchor that matches cards', async (t) => {
@@ -333,7 +353,7 @@ test('the server gets the first literal search anchor that matches cards', async
   // Cards are fetched by anchor and matched on the client.
   const doc = (number, text) => {
     const raw = rawCard(number);
-    raw.card['_search-en'] = text;
+    raw.card.abilityText_html = text;
     return raw;
   };
   fetch.mock.mockImplementation(async (url) => {

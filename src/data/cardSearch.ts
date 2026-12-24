@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import qs from 'qs';
 
-import { API_BASE_URL } from '@data/Card';
+import { API_BASE_URL, type RawPrinting } from '@data/Card';
 import { HttpError, QUERY_STALE_TIME } from '@data/queryHelpers';
 
 // The server matches `filters[search]` as one case-insensitive literal
@@ -12,8 +12,49 @@ import { HttpError, QUERY_STALE_TIME } from '@data/queryHelpers';
 // word order.
 
 // Shorter query words must start a word ("tie" matches "TIE Fighter", not
-// "parties"); longer ones may match anywhere, like the server.
+// "parties"); longer ones may also match inside a word ("saber" in
+// "Lightsaber"). A match spanning words must cover them whole ("tiefighter"),
+// so "hera" matches neither "other allies" nor "her aspect".
 const MIN_INFIX_LENGTH = 4;
+
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  quot: '"',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  nbsp: ' ',
+};
+
+function htmlToText(html: string | null | undefined) {
+  if (!html) return '';
+  return (
+    html
+      // Aspect and cost icons carry their names as text.
+      .replace(/<i\b[^>]*\blexical-icon\b[^>]*>[\s\S]*?<\/i>/g, ' ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&(#x?[\da-f]+|\w+);/gi, (entity, name: string) => {
+        if (name[0] !== '#') return ENTITIES[name.toLowerCase()] ?? ' ';
+        const code =
+          name[1]?.toLowerCase() === 'x'
+            ? parseInt(name.slice(2), 16)
+            : parseInt(name.slice(1), 10);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ';
+      })
+  );
+}
+
+// The same fields as the server's `_search-en`, which glues words together
+// where the rules HTML has an icon, paragraph or tag between them ("her
+// ‹heroism› aspect" becomes "heraspect").
+export function cardSearchText(card: RawPrinting['card']) {
+  return [
+    card.title,
+    card.subtitle ?? '',
+    htmlToText(card.abilityText_html),
+    htmlToText(card.auxiliaryText_html),
+  ].join(' ');
+}
 // Hyphen/space placements are only tried for words up to this length.
 const MAX_SPLIT_LENGTH = 16;
 const MIN_CHUNK_LENGTH = 3;
@@ -49,14 +90,32 @@ function toSearchText(text: string): SearchText {
   return { text: folded, wordStarts };
 }
 
+function matchesWord({ text, wordStarts }: SearchText, word: string) {
+  const isStart = new Set(wordStarts);
+  for (
+    let index = text.indexOf(word);
+    index !== -1;
+    index = text.indexOf(word, index + 1)
+  ) {
+    const end = index + word.length;
+    let crossesWord = false;
+    for (let i = index + 1; i < end && !crossesWord; i++)
+      crossesWord = isStart.has(i);
+    // Across words, a match must cover whole words ("tiefighter").
+    if (crossesWord) {
+      if (isStart.has(index) && (end === text.length || isStart.has(end)))
+        return true;
+    } else if (isStart.has(index) || word.length >= MIN_INFIX_LENGTH) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function matchesSearch(text: string, words: string[]) {
   if (!words.length) return true;
   const target = toSearchText(text);
-  return words.every((word) =>
-    word.length >= MIN_INFIX_LENGTH
-      ? target.text.includes(word)
-      : target.wordStarts.some((start) => target.text.startsWith(word, start)),
-  );
+  return words.every((word) => matchesWord(target, word));
 }
 
 // Literal server queries for the longest search word, in rounds that are

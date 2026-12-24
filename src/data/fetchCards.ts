@@ -11,6 +11,7 @@ import {
   matchesAspects,
 } from '@data/CardFilters';
 import {
+  cardSearchText,
   matchesSearch,
   resolveSearchAnchor,
   searchWords,
@@ -95,13 +96,7 @@ export async function fetchCards(
     }
 
     const cards = result.docs
-      .filter((doc) =>
-        matchesSearch(
-          doc.card['_search-en'] ??
-            `${doc.card.title} ${doc.card.subtitle ?? ''}`,
-          words,
-        ),
-      )
+      .filter((doc) => matchesSearch(cardSearchText(doc.card), words))
       .map(toCard)
       .filter((card) => matchesAspects(card, filters.aspects));
     const next = result.hasNextPage
