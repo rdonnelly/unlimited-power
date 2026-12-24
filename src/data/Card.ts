@@ -35,6 +35,8 @@ export type RawPrinting = {
       variantType: RawNamed | null;
     }[];
     cardNotes?: { docs: { noteText_html: string }[] };
+    // Title, subtitle and rules text, which the server's search matches.
+    '_search-en'?: string;
   };
   set: { code: string; name: string } | null;
   rarity: RawNamed | null;

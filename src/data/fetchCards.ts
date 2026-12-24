@@ -10,6 +10,11 @@ import {
   hasNoSelections,
   matchesAspects,
 } from '@data/CardFilters';
+import {
+  matchesSearch,
+  resolveSearchAnchor,
+  searchWords,
+} from '@data/cardSearch';
 import type { FilterIds } from '@data/filterIds';
 import { HttpError } from '@data/queryHelpers';
 
@@ -43,15 +48,22 @@ export async function fetchCards(
   pageParam: CardsPageParam,
   getIds: () => Promise<FilterIds>,
   signal?: AbortSignal,
+  getSearchAnchor: (search: string) => Promise<string | null> = (search) =>
+    resolveSearchAnchor(search, signal),
 ): Promise<CardsPage> {
   if (hasNoSelections(filters)) return { cards: [] };
-  const ids = await getIds();
+  const words = searchWords(filters.search);
+  const [ids, searchAnchor] = await Promise.all([
+    getIds(),
+    words.length ? getSearchAnchor(filters.search) : null,
+  ]);
+  if (words.length && !searchAnchor) return { cards: [] };
 
   let param: CardsPageParam | undefined = pageParam;
   while (param) {
     signal?.throwIfAborted();
     const { group, page } = param;
-    const cardQuery = buildCardQuery(filters, group, ids);
+    const cardQuery = buildCardQuery(filters, group, ids, searchAnchor ?? '');
     if (!cardQuery) {
       param = firstPageAfter(filters, group);
       continue;
@@ -83,6 +95,13 @@ export async function fetchCards(
     }
 
     const cards = result.docs
+      .filter((doc) =>
+        matchesSearch(
+          doc.card['_search-en'] ??
+            `${doc.card.title} ${doc.card.subtitle ?? ''}`,
+          words,
+        ),
+      )
       .map(toCard)
       .filter((card) => matchesAspects(card, filters.aspects));
     const next = result.hasNextPage

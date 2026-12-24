@@ -132,11 +132,13 @@ function resolve<K extends string>(
 // Query parameters for one group of cards, or null when the selection cannot
 // match anything (every selected option lacks a server ID). Aspects are
 // narrowed again on the client by `matchesAspects`, because the server cannot
-// match Neutral.
+// match Neutral. `searchAnchor` replaces the search text sent to the server
+// (see cardSearch.ts).
 export function buildCardQuery(
   filters: CardFilters,
   group: CardGroup,
   ids: FilterIds,
+  searchAnchor = filters.search,
 ) {
   const cardTypes = resolve(groupTypes(filters, group), ids.types);
   if (!cardTypes.length) return null;
@@ -145,7 +147,7 @@ export function buildCardQuery(
     cardTypes,
   };
 
-  if (filters.search) query.search = filters.search;
+  if (searchAnchor) query.search = searchAnchor;
 
   const aspects = filters.aspects.filter((aspect) => aspect !== 'Neutral');
   const aspectIds = resolve(aspects, ids.aspects);

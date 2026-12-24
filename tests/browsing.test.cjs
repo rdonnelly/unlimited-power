@@ -25,6 +25,11 @@ const resetAllFilters = () => useFilterStore.getState().reset();
 const { createSearchController } = require('@data/searchController');
 const { fetchCards, INITIAL_PAGE_PARAM } = require('@data/fetchCards');
 const {
+  matchesSearch,
+  resolveSearchAnchor,
+  searchWords,
+} = require('@data/cardSearch');
+const {
   HttpError,
   shouldRetryQuery,
   QUERY_STALE_TIME,
@@ -290,6 +295,80 @@ test('fetching forwards cancellation and rejects bad pagination and HTTP failure
   await assert.rejects(
     fetchCards(all(), INITIAL_PAGE_PARAM, getIds),
     (error) => error instanceof HttpError && error.status === 404,
+  );
+});
+
+test('search ignores accents, case, punctuation, spacing and word order', () => {
+  const matches = (text, search) => matchesSearch(text, searchWords(search));
+  assert.equal(matches('Padmé Amidala Serving the Republic', 'PADME'), true);
+  assert.equal(matches('Obi-Wan Kenobi Patient Mentor', 'obi wan'), true);
+  assert.equal(matches('Obi-Wan Kenobi Patient Mentor', 'kenobi obiwan'), true);
+  assert.equal(matches('R2-D2 Known to Make Mistakes', 'r2d2'), true);
+  assert.equal(matches('General Grievous Warlord', 'grievous general'), true);
+  assert.equal(matches('General Grievous Warlord', 'grievous vader'), false);
+  // Short words must start a word; longer ones match anywhere.
+  assert.equal(matches('Scouting TIE Fighter', 'tie'), true);
+  assert.equal(matches('Opposing parties', 'tie'), false);
+  assert.equal(matches('Darth Vader Lightsaber', 'saber'), true);
+});
+
+test('the server gets the first literal search anchor that matches cards', async (t) => {
+  const probes = [];
+  const known = ['Padm', 'X-Wing', 'Grievous'];
+  t.mock.method(global, 'fetch', async (url) => {
+    const { search } = qs.parse(new URL(url).search.slice(1)).filters;
+    probes.push(search);
+    const hit = known.some((text) =>
+      text.toLowerCase().includes(search.toLowerCase()),
+    );
+    return { ok: true, json: async () => body({ other: { totalDocs: +hit } }) };
+  });
+  assert.equal(await resolveSearchAnchor('grievous general'), 'grievous');
+  assert.deepEqual(probes, ['grievous']);
+  assert.equal(await resolveSearchAnchor('xwing'), 'x-wing');
+  assert.equal(await resolveSearchAnchor('padme'), 'padm');
+  assert.equal(await resolveSearchAnchor('vader'), null);
+
+  // Cards are fetched by anchor and matched on the client.
+  const doc = (number, text) => {
+    const raw = rawCard(number);
+    raw.card['_search-en'] = text;
+    return raw;
+  };
+  fetch.mock.mockImplementation(async (url) => {
+    const request = qs.parse(new URL(url).search.slice(1));
+    assert.equal(request.filters.search, 'grievous');
+    return {
+      ok: true,
+      json: async () =>
+        body({
+          leaders: group(1, 1, [
+            doc(1, 'General Grievous Separatist Warlord'),
+            doc(2, 'Lair of Grievous'),
+          ]),
+        }),
+    };
+  });
+  const page = await fetchCards(
+    { ...all(), search: 'Grievous general' },
+    INITIAL_PAGE_PARAM,
+    getIds,
+    undefined,
+    async () => 'grievous',
+  );
+  assert.deepEqual(
+    page.cards.map((item) => item.id),
+    [id(1)],
+  );
+  assert.deepEqual(
+    await fetchCards(
+      { ...all(), search: 'vader' },
+      INITIAL_PAGE_PARAM,
+      getIds,
+      undefined,
+      async () => null,
+    ),
+    { cards: [] },
   );
 });
 

@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 
 import { fetchCards, INITIAL_PAGE_PARAM } from '@data/fetchCards';
 import { hasNoSelections } from '@data/CardFilters';
+import { loadSearchAnchor } from '@data/cardSearch';
 import { loadFilterIds } from '@data/filterIds';
 import { useCardsQueryKey } from '@data/hooks/useCardsQueryKey';
 import { shouldRetryQuery } from '@data/queryHelpers';
@@ -20,6 +21,7 @@ export function useCards(enabled = true) {
         pageParam,
         () => loadFilterIds(queryClient),
         signal,
+        (search) => loadSearchAnchor(queryClient, search),
       ),
     initialPageParam: INITIAL_PAGE_PARAM,
     enabled,
